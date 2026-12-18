@@ -1,0 +1,74 @@
+         7650728 function calls (7650257 primitive calls) in 2.824 seconds
+
+   Ordered by: cumulative time
+   List reduced from 230 to 30 due to restriction <30>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.003    0.003    2.825    2.825 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\xcaf.py:96(ingest_step)
+        1    0.029    0.029    2.668    2.668 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:608(analyze_part21)
+        1    0.086    0.086    1.981    1.981 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:560(canonical_entity_hash)
+    95521    0.883    0.000    1.398    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:122(_map_refs)
+    21220    0.359    0.000    0.598    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:167(_normalize_ws_outside_strings)
+  5120305    0.577    0.000    0.577    0.000 {method 'append' of 'list' objects}
+    10610    0.006    0.000    0.180    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:576(initial_sig)
+    84880    0.065    0.000    0.173    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:579(digest)
+        1    0.109    0.109    0.167    0.167 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:84(_split_statements)
+        1    0.104    0.104    0.161    0.161 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:50(_strip_comments)
+        1    0.003    0.003    0.107    0.107 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\xcaf.py:77(_read_xcaf)
+   743837    0.098    0.000    0.098    0.000 {method 'isspace' of 'str' objects}
+   692463    0.077    0.000    0.077    0.000 {method 'isdigit' of 'str' objects}
+        1    0.074    0.074    0.074    0.074 {built-in method OCP.OCP.STEPCAFControl.Transfer}
+   127577    0.049    0.000    0.049    0.000 {method 'join' of 'str' objects}
+    84882    0.049    0.000    0.049    0.000 {method 'hexdigest' of '_hashlib.HASH' objects}
+    211/1    0.001    0.000    0.045    0.045 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\xcaf.py:173(visit_target)
+   210/10    0.002    0.000    0.045    0.004 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\xcaf.py:159(visit_component)
+    84880    0.044    0.000    0.044    0.000 {built-in method _hashlib.openssl_sha1}
+    91357    0.027    0.000    0.044    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:586(<lambda>)
+        1    0.030    0.030    0.030    0.030 {built-in method OCP.OCP.STEPCAFControl.ReadFile}
+      200    0.001    0.000    0.030    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\xcaf.py:144(add_leaf)
+      200    0.000    0.000    0.026    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\xcaf.py:125(get_prototype)
+    10619    0.007    0.000    0.025    0.000 C:\Python314\Lib\re\__init__.py:241(split)
+       20    0.001    0.000    0.023    0.001 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\metrics.py:99(compute_shape_metrics)
+   104868    0.019    0.000    0.019    0.000 {method 'get' of 'dict' objects}
+    84881    0.016    0.000    0.016    0.000 {method 'encode' of 'str' objects}
+117079/117058    0.014    0.000    0.014    0.000 {built-in method builtins.len}
+    11192    0.007    0.000    0.012    0.000 C:\Python314\Lib\re\__init__.py:330(_compile)
+    10619    0.008    0.000    0.008    0.000 {method 'split' of 're.Pattern' objects}
+
+
+
+--- analyze_part21 only ---
+         7621939 function calls in 2.650 seconds
+
+   Ordered by: cumulative time
+   List reduced from 82 to 25 due to restriction <25>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.027    0.027    2.650    2.650 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:608(analyze_part21)
+        1    0.091    0.091    1.987    1.987 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:560(canonical_entity_hash)
+    95521    0.930    0.000    1.470    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:122(_map_refs)
+  5119025    0.568    0.000    0.568    0.000 {method 'append' of 'list' objects}
+    21220    0.301    0.000    0.494    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:167(_normalize_ws_outside_strings)
+    10610    0.006    0.000    0.187    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:576(initial_sig)
+    84880    0.069    0.000    0.187    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:579(digest)
+        1    0.115    0.115    0.177    0.177 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:84(_split_statements)
+        1    0.101    0.101    0.158    0.158 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:50(_strip_comments)
+   743837    0.082    0.000    0.082    0.000 {method 'isspace' of 'str' objects}
+   692463    0.082    0.000    0.082    0.000 {method 'isdigit' of 'str' objects}
+    84882    0.053    0.000    0.053    0.000 {method 'hexdigest' of '_hashlib.HASH' objects}
+   127376    0.049    0.000    0.049    0.000 {method 'join' of 'str' objects}
+    84880    0.049    0.000    0.049    0.000 {built-in method _hashlib.openssl_sha1}
+    91357    0.028    0.000    0.047    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:586(<lambda>)
+    10619    0.006    0.000    0.021    0.000 C:\Python314\Lib\re\__init__.py:241(split)
+   104410    0.021    0.000    0.021    0.000 {method 'get' of 'dict' objects}
+    84881    0.017    0.000    0.017    0.000 {method 'encode' of 'str' objects}
+   116811    0.013    0.000    0.013    0.000 {built-in method builtins.len}
+    10750    0.006    0.000    0.008    0.000 C:\Python314\Lib\re\__init__.py:330(_compile)
+    10619    0.007    0.000    0.007    0.000 {method 'split' of 're.Pattern' objects}
+    42523    0.006    0.000    0.006    0.000 {method 'strip' of 'str' objects}
+    13051    0.004    0.000    0.006    0.000 C:\Users\1\.gemini\antigravity\scratch\github-opportunity-research\projects\01-step-diff-cad-ci\src\stepdiff\ingest\part21.py:596(<lambda>)
+    10740    0.006    0.000    0.006    0.000 {method 'match' of 're.Pattern' objects}
+    21357    0.005    0.000    0.005    0.000 {method 'group' of 're.Match' objects}
+
+
+

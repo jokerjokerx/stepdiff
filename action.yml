@@ -1,0 +1,328 @@
+# STEP-Diff CAD Gate — composite GitHub Action (Marketplace).
+#
+# Minimal PR-gate usage in a caller workflow:
+#
+#   permissions:
+#     contents: read
+#     pull-requests: write
+#
+#   steps:
+#     - uses: actions/checkout@v5
+#       with:
+#         fetch-depth: 0
+#         persist-credentials: false
+#
+#     # Materialise the base-branch version of the STEP file, exactly like the
+#     # bundled .github/workflows/stepdiff.yml does: check out the PR head, fetch
+#     # the base branch, then `git show` the base revision into a local file
+#     # (base.step). On a pull_request event github.base_ref is the base branch.
+#     - name: Fetch base branch and write base.step
+#       shell: bash
+#       env:
+#         BASE_REF: ${{ github.base_ref }}
+#       run: |
+#         git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+#         git show "origin/${BASE_REF}:assemblies/bracket.step" > base.step
+#
+#     - uses: jokerjokerx/stepdiff@v1
+#       with:
+#         base: base.step
+#         head: assemblies/bracket.step
+#
+# The action runs `stepdiff compare` in `working-directory`, writes
+# report.json / pr_comment.md / diff_3d.html, uploads them as the artifact
+# `stepdiff-reports` (if-no-files-found: ignore) and upserts the Markdown report
+# into the PR review comment using the same `<!-- stepdiff-report -->` marker
+# and truncation rule as the bundled workflow. Commenting needs
+# `pull-requests: write`; if the token cannot write (e.g. a fork PR) the comment
+# step only emits a warning and the gate result still stands.
+#
+# Exit codes from `stepdiff compare`: 0 gate passed, 2 policy gate failed,
+# 3 usage / STEP / policy error. `fail-on-gate: false` keeps the job green but
+# still records the real exit code in the `exit-code` / `gate-failed` outputs
+# (same intent as the CLI `--allow-fail` flag).
+
+name: STEP-Diff CAD Gate
+description: >-
+  Compare two STEP assemblies (L1/L2/L3 semantic + geometry diff), enforce a CAD
+  policy gate, upload JSON/Markdown/offline-HTML heat-map reports, and upsert a
+  PR review comment. Exit code 2 blocks the merge on gate failure.
+author: jokerjokerx
+
+branding:
+  icon: git-pull-request
+  color: blue
+
+inputs:
+  base:
+    description: Path to the base (baseline) STEP file, relative to working-directory.
+    required: true
+  head:
+    description: Path to the head (proposed) STEP file, relative to working-directory.
+    required: true
+  policy:
+    description: >-
+      Path to the .stepdiff.toml policy. When it does not exist and is the
+      default ".stepdiff.toml", the built-in default policy is used; any other
+      missing path fails with exit code 3.
+    required: false
+    default: .stepdiff.toml
+  json-out:
+    description: Path of the machine-readable JSON report (relative to working-directory).
+    required: false
+    default: report.json
+  md-out:
+    description: Path of the GitHub PR Markdown report (relative to working-directory).
+    required: false
+    default: pr_comment.md
+  html-out:
+    description: Path of the single-file offline Three.js 3D heat-map HTML (relative to working-directory).
+    required: false
+    default: diff_3d.html
+  fail-on-gate:
+    description: >-
+      'true' to fail the job with the stepdiff exit code (2 gate failed, 3 tool
+      error) when compare does not return 0. 'false' only warns and exits 0
+      (equivalent to `stepdiff compare --allow-fail`).
+    required: false
+    default: 'true'
+  stepdiff-version:
+    description: PyPI version of stepdiff to install, e.g. "0.1.0". Empty installs the latest release.
+    required: false
+    default: ''
+  python-version:
+    description: Python version used for setup-python and stepdiff.
+    required: false
+    default: '3.11'
+  working-directory:
+    description: Directory where stepdiff runs; input and output paths are resolved against it.
+    required: false
+    default: '.'
+  post-comment:
+    description: "'true' to create or update the PR review comment on pull_request events."
+    required: false
+    default: 'true'
+  github-token:
+    description: Token used by actions/github-script to upsert the PR comment (needs pull-requests write).
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  exit-code:
+    description: Exit code returned by `stepdiff compare` (0 passed, 2 gate failed, 3 usage/STEP/policy error).
+    value: ${{ steps.cmp.outputs.exit-code }}
+  status:
+    description: Normalised result — pass (0), gate-failed (2) or error (any other non-zero code).
+    value: ${{ steps.cmp.outputs.status }}
+  gate-failed:
+    description: '"true" when the policy gate rejected the change (exit code 2), otherwise "false".'
+    value: ${{ steps.cmp.outputs.gate-failed }}
+  json-path:
+    description: JSON report path as configured (relative to working-directory when relative).
+    value: ${{ steps.cmp.outputs.json-path }}
+  md-path:
+    description: Markdown report path as configured (relative to working-directory when relative).
+    value: ${{ steps.cmp.outputs.md-path }}
+  html-path:
+    description: HTML report path as configured (relative to working-directory when relative).
+    value: ${{ steps.cmp.outputs.html-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs['python-version'] }}
+
+    - name: Install stepdiff
+      shell: bash
+      env:
+        STEPDIFF_VERSION: ${{ inputs['stepdiff-version'] }}
+      run: |
+        set -euo pipefail
+        python -m pip install --upgrade pip
+        version="${STEPDIFF_VERSION//[[:space:]]/}"
+        if [ -n "$version" ]; then
+          python -m pip install "stepdiff==${version}"
+        else
+          python -m pip install stepdiff
+        fi
+
+    - name: Run stepdiff compare
+      id: cmp
+      shell: bash
+      working-directory: ${{ inputs['working-directory'] }}
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+        POLICY: ${{ inputs.policy }}
+        JSON_OUT: ${{ inputs['json-out'] }}
+        MD_OUT: ${{ inputs['md-out'] }}
+        HTML_OUT: ${{ inputs['html-out'] }}
+      run: |
+        # An explicit `shell: bash` step runs under `bash -eo pipefail`; turn
+        # errexit off so a gate failure (2) or tool error (3) is recorded as data
+        # instead of aborting the step before outputs and the summary are written.
+        set +e
+
+        args=(compare "$BASE" "$HEAD" --json "$JSON_OUT" --md "$MD_OUT" --html "$HTML_OUT")
+        code=""
+        if [ -n "$POLICY" ] && [ -f "$POLICY" ]; then
+          args+=(--policy "$POLICY")
+          echo "STEP-Diff policy: $POLICY"
+        elif [ -n "$POLICY" ] && [ "$POLICY" = ".stepdiff.toml" ]; then
+          echo "::notice title=STEP-Diff::No .stepdiff.toml in the working directory — using stepdiff built-in default policy."
+        elif [ -n "$POLICY" ]; then
+          echo "::error::STEP-Diff policy file not found: $POLICY"
+          code=3
+        fi
+
+        if [ -z "$code" ]; then
+          stepdiff "${args[@]}"
+          code=$?
+        fi
+
+        case "$code" in
+          0) status="pass" ;;
+          2) status="gate-failed" ;;
+          *) status="error" ;;
+        esac
+        gate_failed="false"
+        [ "$code" -eq 2 ] && gate_failed="true"
+
+        {
+          echo "exit-code=$code"
+          echo "status=$status"
+          echo "gate-failed=$gate_failed"
+          echo "json-path=$JSON_OUT"
+          echo "md-path=$MD_OUT"
+          echo "html-path=$HTML_OUT"
+        } >> "$GITHUB_OUTPUT"
+
+        echo "STEP-Diff compare finished: exit=$code status=$status"
+
+        # Render the Markdown report (minus the machine marker) into the job log
+        # and the run summary; the failure decision is made in the final step.
+        if [ -f "$MD_OUT" ]; then
+          {
+            sed -e '/<!-- stepdiff-report -->/d' "$MD_OUT" >> "$GITHUB_STEP_SUMMARY"
+            echo
+          }
+          echo "----- STEP-Diff Markdown summary ($MD_OUT) -----"
+          sed -e '/<!-- stepdiff-report -->/d' "$MD_OUT" | head -c 16000 || true
+          echo
+        else
+          echo "::warning title=STEP-Diff::No Markdown report written to $MD_OUT (stepdiff exit $code)."
+        fi
+        exit 0
+
+    - name: Upload STEP-Diff report artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: stepdiff-reports
+        path: |
+          ${{ inputs['working-directory'] }}/${{ inputs['json-out'] }}
+          ${{ inputs['working-directory'] }}/${{ inputs['md-out'] }}
+          ${{ inputs['working-directory'] }}/${{ inputs['html-out'] }}
+        if-no-files-found: ignore
+        retention-days: 14
+
+    - name: Post or update PR review comment
+      if: always()
+      uses: actions/github-script@v8
+      env:
+        POST_COMMENT: ${{ inputs['post-comment'] }}
+        PR_COMMENT_PATH: ${{ inputs['working-directory'] }}/${{ inputs['md-out'] }}
+      with:
+        github-token: ${{ inputs['github-token'] }}
+        script: |
+          const fs = require('fs');
+          if (process.env.POST_COMMENT !== 'true') {
+            core.info('STEP-Diff: post-comment is not enabled; skipping comment.');
+            return;
+          }
+          if (context.eventName !== 'pull_request') {
+            core.info('STEP-Diff: not a pull_request event; skipping comment.');
+            return;
+          }
+          const commentPath = process.env.PR_COMMENT_PATH;
+          if (!commentPath || !fs.existsSync(commentPath)) {
+            core.warning(`STEP-Diff: Markdown report not found at ${commentPath}; not posting.`);
+            return;
+          }
+          const marker = '<!-- stepdiff-report -->';
+          // GitHub rejects issue comments longer than 65,536 characters.
+          const MAX_LEN = 65000;
+          let body = fs.readFileSync(commentPath, 'utf8');
+          if (!body.includes(marker)) {
+            core.warning('STEP-Diff comment file is missing the upsert marker; not posting.');
+            return;
+          }
+          const originalLen = body.length;
+          if (body.length > MAX_LEN) {
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const note = `\n\n> ⚠️ 报告超过 GitHub 评论长度上限，已截断（原长 ${originalLen} 字符）。完整报告请查看 [本次运行工件](${runUrl}) 中的 \`stepdiff-reports\`。\n`;
+            let cut = body.lastIndexOf('\n', MAX_LEN - note.length);
+            if (cut < Math.floor(MAX_LEN * 0.6)) { cut = MAX_LEN - note.length; }
+            body = body.slice(0, cut) + note;
+            core.info(`STEP-Diff comment truncated: ${originalLen} -> ${body.length} chars`);
+          }
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          try {
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100
+            });
+            const previous = comments.find((c) => c.body && c.body.includes(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+              core.info(`Updated STEP-Diff comment #${previous.id}`);
+            } else {
+              const created = await github.rest.issues.createComment({ owner, repo, issue_number, body });
+              core.info(`Created STEP-Diff comment #${created.data.id}`);
+            }
+          } catch (err) {
+            // Fork PRs may lack write permission; the gate result below must
+            // still stand, so report the failure without failing the job.
+            core.warning(`Could not post the STEP-Diff comment: ${err.message}`);
+          }
+
+    - name: Enforce gate
+      if: always()
+      shell: bash
+      env:
+        CODE: ${{ steps.cmp.outputs.exit-code }}
+        FAIL_ON_GATE: ${{ inputs['fail-on-gate'] }}
+      run: |
+        # If compare never ran (install/setup failed above and the caller masked
+        # it with continue-on-error), treat that as a tool error (3).
+        if [ -z "$CODE" ]; then
+          echo "::warning title=STEP-Diff::stepdiff compare did not report an exit code (install/setup failed earlier)."
+          code=3
+        else
+          code="$CODE"
+        fi
+
+        if [ "$FAIL_ON_GATE" != "true" ]; then
+          if [ "$code" -ne 0 ]; then
+            echo "::warning title=STEP-Diff::stepdiff exited with $code, but fail-on-gate=false — not failing the job."
+          fi
+          exit 0
+        fi
+
+        case "$code" in
+          0)
+            echo "STEP-Diff gate passed (exit 0)."
+            exit 0
+            ;;
+          2)
+            echo "::error title=STEP-Diff::stepdiff policy gate failed (exit 2) — merge blocked."
+            exit 2
+            ;;
+          *)
+            echo "::error title=STEP-Diff::stepdiff failed with exit $code (usage / STEP / policy error)."
+            exit "$code"
+            ;;
+        esac

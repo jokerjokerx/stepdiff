@@ -1,0 +1,437 @@
+"""Tests for reporters (JSON / Markdown / offline HTML) and the Typer CLI."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from stepdiff.cli import app
+from stepdiff.diff import compare_models
+from stepdiff.ingest import ingest_step
+from stepdiff.policy import Policy
+from stepdiff.reporters import (
+    MARKER,
+    render_html,
+    render_json,
+    render_markdown,
+    write_html_report,
+    write_json_report,
+    write_markdown_report,
+)
+from stepgen import Node, emit_step, make_box, make_plate_with_hole
+
+runner = CliRunner()
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    root = tmp_path_factory.mktemp("reporters")
+    base = emit_step(root / "base.step", [Node("Plate", make_box()), Node("Bracket", make_plate_with_hole(hole_x=20.0))])
+    same = emit_step(root / "same.step", [Node("Plate", make_box()), Node("Bracket", make_plate_with_hole(hole_x=20.0))])
+    moved = emit_step(root / "moved.step", [Node("Plate", make_box()), Node("Bracket", make_plate_with_hole(hole_x=28.0))])
+    policy = Policy.load(None)
+    ok = compare_models(ingest_step(base), ingest_step(same), policy)
+    bad = compare_models(ingest_step(base), ingest_step(moved), policy)
+    return {"base": base, "same": same, "moved": moved, "ok": ok, "bad": bad}
+
+
+# ---------------------------------------------------------------------------
+# JSON
+# ---------------------------------------------------------------------------
+def test_json_report_contract(built, tmp_path):
+    result = built["bad"]
+    data = json.loads(render_json(result))
+    assert data == result.report
+    assert data["schema_version"] == "1.0"
+    assert data["tool"]["name"] == "stepdiff"
+    assert data["summary"]["status"] == "fail"
+    assert data["summary"]["has_changes"] is True
+    counts = data["summary"]["counts"]
+    assert counts["matched"] == 2 and counts["changed"] == 1 and counts["unchanged"] == 1
+    gate = data["summary"]["gate"]
+    assert gate["failed"] is True and gate["failed_count"] == len(gate["reasons"])
+    assert any("surface distance on Bracket" in r for r in gate["reasons"])
+
+    bracket = next(p for p in data["parts"] if p["name"] == "Bracket")
+    assert bracket["status"] == "changed"
+    assert "hausdorff" in bracket["exceeded_metrics"]
+    assert bracket["surface"]["computed"] is True
+    assert bracket["surface"]["hausdorff_mm"] > bracket["surface"]["tolerance_mm"]
+    assert set(bracket["metrics"]) >= {"volume", "surface_area", "obb_dims", "principal_moments"}
+
+    # Deterministic JSON round-trip and parent-directory creation.
+    out = write_json_report(result, tmp_path / "nested" / "report.json")
+    assert out.is_file() and json.loads(out.read_text(encoding="utf-8")) == data
+
+
+def test_json_pass_report_has_no_gate_reasons(built):
+    data = json.loads(render_json(built["ok"]))
+    assert data["summary"]["status"] == "pass"
+    assert data["summary"]["gate"]["failed"] is False
+    assert data["summary"]["gate"]["reasons"] == []
+    assert all(p["status"] == "unchanged" for p in data["parts"])
+
+
+# ---------------------------------------------------------------------------
+# Markdown
+# ---------------------------------------------------------------------------
+def test_markdown_report_structure_fail(built, tmp_path):
+    result = built["bad"]
+    md = render_markdown(result)
+    assert md.startswith(MARKER + "\n")
+    assert "❌ FAIL" in md
+    assert "门禁未通过原因" in md
+    assert "surface distance on Bracket" in md
+    assert "| 匹配 | 未变化 | 几何变更 | 位移 | 重命名 | 新增 | 删除 | 忽略 |" in md
+    assert "Bracket" in md and "TopAsm/Bracket" in md
+    assert "Hausdorff" in md and "容差内" not in md
+    assert "变更明细" in md and "<details>" in md
+    assert "report.json 与 diff_3d.html" in md
+
+    out = write_markdown_report(result, tmp_path / "md" / "pr_comment.md")
+    assert out.read_text(encoding="utf-8") == md
+
+
+def test_markdown_report_pass_shows_no_changes(built):
+    md = render_markdown(built["ok"])
+    assert md.startswith(MARKER + "\n")
+    assert "✅ PASS" in md
+    assert "未检测到几何 / BOM 变化" in md
+    assert "无零件级几何 / 位置 / 名称变化" in md
+    assert "门禁未通过原因" not in md
+    assert "变更明细" not in md
+
+
+# ---------------------------------------------------------------------------
+# HTML (single-file offline Three.js viewer)
+# ---------------------------------------------------------------------------
+_DATA_RE = re.compile(
+    r'<script id="stepdiff-data" type="application/json">(?P<body>.*?)</script>', re.S
+)
+
+
+def test_html_report_is_single_file_with_embedded_three_and_payload(built, tmp_path):
+    result = built["bad"]
+    text = render_html(result)
+
+    assert "__THREE_JS__" not in text and "__STEPDIFF_DATA__" not in text and "/*__THREE_JS__*/" not in text
+    assert "<title>STEP-Diff" in text
+    assert len(text) > 600_000  # three.min.js is embedded inline
+    assert "THREE.WebGLRenderer" in text or "WebGLRenderer" in text
+
+    match = _DATA_RE.search(text)
+    assert match is not None, "payload script tag missing"
+    payload_body = match.group("body")
+    assert "</script" not in payload_body  # safely escaped
+    payload = json.loads(payload_body)
+
+    assert payload["report"]["summary"]["status"] == "fail"
+    view = payload["view"]
+    assert isinstance(view["meshes"], dict) and view["meshes"]
+    parts = {p["name"]: p for p in view["parts"]}
+    bracket = parts["Bracket"]
+    assert bracket["status"] == "changed"
+    assert "changed" in bracket["flags"]
+    assert bracket["geo_base"] and bracket["geo_head"]
+    assert bracket["world_base"] is not None and bracket["world_head"] is not None
+    assert bracket["surface"]["exceeded"] is True
+    assert bracket["maxd"] > bracket["tol"]
+    for key in ("geo_base", "geo_head"):
+        mesh = view["meshes"][bracket[key]]
+        assert len(mesh["positions"]) % 3 == 0 and mesh["positions"]
+        assert len(mesh["indices"]) % 3 == 0 and mesh["indices"]
+    assert len(view["meshes"][bracket["geo_base"]]["distances"]) == len(view["meshes"][bracket["geo_base"]]["positions"]) // 3
+    assert len(view["meshes"][bracket["geo_head"]]["distances"]) == len(view["meshes"][bracket["geo_head"]]["positions"]) // 3
+
+    plate = parts["Plate"]
+    assert plate["status"] == "unchanged" and plate["geo_head"]
+
+    out = write_html_report(result, tmp_path / "web" / "diff_3d.html")
+    assert out.is_file() and out.stat().st_size > 600_000
+    assert out.read_text(encoding="utf-8").lower().startswith("<!doctype html>")
+
+
+def test_html_pass_report_embeds_unchanged_payload(built):
+    text = render_html(built["ok"])
+    payload = json.loads(_DATA_RE.search(text).group("body"))
+    assert payload["report"]["summary"]["status"] == "pass"
+    assert all(p["status"] == "unchanged" for p in payload["view"]["parts"])
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+def test_cli_version():
+    res = runner.invoke(app, ["--version"])
+    assert res.exit_code == 0
+    assert "stepdiff" in res.output
+    res2 = runner.invoke(app, ["version"])
+    assert res2.exit_code == 0 and "stepdiff" in res2.output
+
+
+def test_cli_compare_exit_codes_and_outputs(built, tmp_path):
+    out_json = tmp_path / "report.json"
+    out_md = tmp_path / "pr_comment.md"
+    out_html = tmp_path / "diff_3d.html"
+
+    ok = runner.invoke(
+        app,
+        ["compare", str(built["base"]), str(built["same"]), "--quiet", "--json", str(out_json)],
+    )
+    assert ok.exit_code == 0
+    assert json.loads(out_json.read_text(encoding="utf-8"))["summary"]["status"] == "pass"
+
+    failed = runner.invoke(
+        app,
+        [
+            "compare",
+            str(built["base"]),
+            str(built["moved"]),
+            "--quiet",
+            "--json",
+            str(out_json),
+            "--md",
+            str(out_md),
+            "--html",
+            str(out_html),
+        ],
+    )
+    assert failed.exit_code == 2
+    assert json.loads(out_json.read_text(encoding="utf-8"))["summary"]["status"] == "fail"
+    assert out_md.read_text(encoding="utf-8").startswith(MARKER)
+    assert out_html.stat().st_size > 600_000
+
+    allowed = runner.invoke(
+        app, ["compare", str(built["base"]), str(built["moved"]), "--quiet", "--allow-fail"]
+    )
+    assert allowed.exit_code == 0
+
+
+def test_cli_compare_verbose_summary(built):
+    res = runner.invoke(app, ["compare", str(built["base"]), str(built["moved"])])
+    assert res.exit_code == 2
+    assert "门禁未通过" in res.output
+    assert "Bracket" in res.output
+
+
+def test_cli_errors_return_exit_code_3(built, tmp_path):
+    missing = runner.invoke(app, ["compare", str(tmp_path / "nope.step"), str(built["same"])])
+    assert missing.exit_code == 3
+
+    bad_policy = tmp_path / "bad.toml"
+    bad_policy.write_text("[bogus]\nx = 1\n", encoding="utf-8")
+    bad = runner.invoke(
+        app, ["compare", str(built["base"]), str(built["same"]), "--policy", str(bad_policy)]
+    )
+    assert bad.exit_code == 3
+
+    no_policy = runner.invoke(
+        app, ["compare", str(built["base"]), str(built["same"]), "--policy", str(tmp_path / "x.toml")]
+    )
+    assert no_policy.exit_code == 3
+
+    unwritable = runner.invoke(
+        app,
+        ["compare", str(built["base"]), str(built["same"]), "--quiet", "--json", str(tmp_path)],
+    )
+    assert unwritable.exit_code == 3
+
+
+def test_cli_init_and_validate(built, tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    res = runner.invoke(app, ["init", str(repo)])
+    assert res.exit_code == 0
+    policy_path = repo / ".stepdiff.toml"
+    workflow_path = repo / ".github" / "workflows" / "stepdiff.yml"
+    assert policy_path.is_file() and workflow_path.is_file()
+    assert Policy.load(policy_path).gate.volume is True
+    wf_text = workflow_path.read_text(encoding="utf-8")
+    assert "stepdiff compare" in wf_text and "pull_request" in wf_text
+
+    # Without --force an existing file is skipped, not overwritten.
+    policy_path.write_text("# custom\n", encoding="utf-8")
+    res2 = runner.invoke(app, ["init", str(repo)])
+    assert res2.exit_code == 0 and policy_path.read_text(encoding="utf-8") == "# custom\n"
+
+    res3 = runner.invoke(app, ["init", str(repo), "--force", "--no-workflow"])
+    assert res3.exit_code == 0
+    assert Policy.load(policy_path).gate.added is True
+
+    val = runner.invoke(app, ["validate"])
+    assert val.exit_code == 0 and "策略有效" in val.output
+    val2 = runner.invoke(app, ["validate", str(policy_path)])
+    assert val2.exit_code == 0 and "策略有效" in val2.output
+
+    policy_path.write_text("[gate]\nvolume = 7\n", encoding="utf-8")
+    val_bad = runner.invoke(app, ["validate", str(policy_path)])
+    assert val_bad.exit_code == 3
+
+    res_missing_dir = runner.invoke(app, ["init", str(tmp_path / "no-such-dir")])
+    assert res_missing_dir.exit_code == 3
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _run_empty_baseline(side: str, step: Path, out: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "stepdiff.reporters.empty_baseline",
+            side,
+            str(step),
+            "--json",
+            str(out / f"{side}.json"),
+            "--md",
+            str(out / f"{side}.md"),
+            "--html",
+            str(out / f"{side}.html"),
+            "--quiet",
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+
+
+@pytest.mark.parametrize("side,status_key", [("added", "added"), ("removed", "removed")])
+def test_empty_baseline_single_sided_cli(tmp_path, side, status_key):
+    """A brand-new / deleted STEP file is compared with an empty model; the
+    exit code mirrors the report verdict (0 pass, 2 gate failed), never 3."""
+    f = emit_step(tmp_path / "single part.step", [Node("Plate", make_box()), Node("Bracket", make_plate_with_hole(hole_x=20.0))])
+    res = _run_empty_baseline(side, f, tmp_path)
+    assert res.returncode in (0, 2), res.stderr
+    report = json.loads((tmp_path / f"{side}.json").read_text(encoding="utf-8"))
+    counts = report["summary"]["counts"]
+    assert counts[status_key] >= 1, counts
+    other = "removed" if side == "added" else "added"
+    assert counts[other] == 0, counts
+    assert (res.returncode == 2) == (report["summary"]["status"] != "pass"), report["summary"]["status"]
+    html = (tmp_path / f"{side}.html").read_text(encoding="utf-8")
+    assert "stepdiffViewer" in html and "/*__THREE_JS__*/" not in html
+    md = (tmp_path / f"{side}.md").read_text(encoding="utf-8")
+    assert "<!-- stepdiff-report -->" in md
+
+    # Missing input is a tool error (3), which is distinct from a gate failure (2).
+    missing = subprocess.run(
+        [sys.executable, "-m", "stepdiff.reporters.empty_baseline", side, str(tmp_path / "nope.step"), "--quiet"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert missing.returncode == 3, (missing.returncode, missing.stderr)
+
+
+def _workflow_texts() -> tuple[str, str]:
+    gh = PROJECT_ROOT / ".github" / "workflows" / "stepdiff.yml"
+    asset = PROJECT_ROOT / "src" / "stepdiff" / "assets" / "stepdiff.yml"
+    return gh.read_text(encoding="utf-8"), asset.read_text(encoding="utf-8")
+
+
+def test_workflow_yaml_valid_and_assets_synced():
+    gh_text, asset_text = _workflow_texts()
+    assert gh_text == asset_text, "src/stepdiff/assets/stepdiff.yml must stay byte-identical to .github/workflows/stepdiff.yml"
+    doc = yaml.safe_load(gh_text)
+    assert isinstance(doc, dict)
+    # PyYAML implements YAML 1.1, where the unquoted key ``on`` parses as True.
+    triggers = doc.get("on", doc.get(True))
+    assert isinstance(triggers, dict)
+    pr = triggers["pull_request"]["types"]
+    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(pr)
+    assert "paths" in triggers["pull_request"]
+    perms = doc["permissions"]
+    assert perms["contents"] == "read" and perms["pull-requests"] == "write" and perms["issues"] == "write"
+    assert "concurrency" in doc
+    steps = doc["jobs"]["stepdiff"]["steps"]
+    uses = [s.get("uses", "") for s in steps]
+    assert "actions/checkout@v5" in uses
+    assert "actions/setup-python@v6" in uses
+    assert "actions/upload-artifact@v4" in uses
+    assert "actions/github-script@v8" in uses
+    assert all(not u.startswith("actions/") or re.search(r"@v\d+$", u) for u in uses if u)
+
+
+def test_workflow_compare_script_hardening():
+    gh_text, _ = _workflow_texts()
+    doc = yaml.safe_load(gh_text)
+    steps = doc["jobs"]["stepdiff"]["steps"]
+    compare = next(s for s in steps if s.get("id") == "compare")
+    assert compare["shell"] == "bash"
+    assert compare["env"]["BASE_REF"] == "${{ github.base_ref }}"
+    run = compare["run"]
+
+    # - new/removed files: single-sided comparison against an empty model
+    assert "-m stepdiff.reporters.empty_baseline added" in run
+    assert "-m stepdiff.reporters.empty_baseline removed" in run
+    # - renames and deletions: -M100% forces byte-identical rename detection,
+    #   -z / core.quotePath=false keep spaces and Chinese names intact.
+    assert "core.quotePath=false" in run
+    assert "--name-status -z -M100%" in run
+    assert "--diff-filter=ACMRD" in run
+    assert "R*|C*" in run and "A*) mode=\"added\"" in run and "D*) mode=\"removed\"" in run
+    # - base fetch / missing-base handling for new files
+    fetch = next(s for s in steps if s.get("name", "").lower().startswith("fetch base"))
+    assert fetch["env"]["BASE_REF"] == "${{ github.base_ref }}"
+    assert '"+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"' in fetch["run"]
+    assert 'base_branch="origin/${BASE_REF}"' in run
+    assert "git cat-file -e" in run
+    assert "cannot read base revision" in run
+    # - paths with backticks / newlines are neutralised before Markdown
+    assert "mdcode()" in run and "${s//$bt/$qt}" in run
+    # - exit-code capture must survive `bash -eo pipefail` (explicit shell: bash
+    #   forces errexit): the python invocation is guarded, not left bare.
+    assert "set -uo pipefail" in run
+    assert re.search(r'rc=0\s*\n\s*python "\$\{args\[@\]\}" \|\| rc=\$\?', run), "python exit code must be captured under errexit"
+    assert not re.search(r'^\s*python "\$\{args\[@\]\}"\s*$', run, re.M), "bare python call aborts the step under errexit"
+    assert 'if [ "$rc" -eq 2 ]; then' in run and "gate_failed=1" in run
+    assert 'error_code="$rc"' in run
+    assert "status=$status" in run and "compared=$compared" in run and "errors=$errors" in run
+    assert "GITHUB_OUTPUT" in run and "GITHUB_STEP_SUMMARY" in run
+    assert "stepdiff-report" in run and "stepdiff-summary" in run
+    assert "exit \"$error_code\"" in run
+    # - non-STEP changes are counted and skipped, not silently dropped
+    assert "skipped=$((skipped + 1))" in run
+
+
+def test_workflow_comment_upsert_and_gate():
+    gh_text, _ = _workflow_texts()
+    doc = yaml.safe_load(gh_text)
+    steps = doc["jobs"]["stepdiff"]["steps"]
+    comment = next(s for s in steps if "actions/github-script@v8" in s.get("uses", ""))
+    script = comment["with"]["script"]
+    assert "const marker = '<!-- stepdiff-report -->'" in script
+    assert comment["env"]["PR_COMMENT_PATH"] == "stepdiff-out/pr_comment.md"
+    assert "MAX_LEN = 65000" in script and "body.length > MAX_LEN" in script
+    assert "lastIndexOf('\\n'" in script and "已截断" in script
+    assert "github.paginate(github.rest.issues.listComments" in script
+    assert "github.rest.issues.updateComment" in script and "github.rest.issues.createComment" in script
+    assert "missing the upsert marker" in script
+    assert "core.warning(`Could not post" in script  # fork PRs: do not fail the gate
+    assert comment["if"].startswith("always()")
+
+    gate = next(s for s in steps if s.get("name", "").startswith("Enforce gate"))
+    assert gate["if"].startswith("always()")
+    assert "steps.compare.outputs.status != ''" in gate["if"]
+    assert "steps.compare.outputs.status != '0'" in gate["if"]
+    assert "exit 2" in gate["run"]
+    # - artifact upload always runs so the HTML viewer survives a failed gate
+    upload = next(s for s in steps if "actions/upload-artifact@v4" in s.get("uses", ""))
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == "stepdiff-out/"
+
+    # Identifier names from the viewer payload must not be interpolated into run scripts.
+    for s in steps:
+        body = s.get("run", "") + s.get("with", {}).get("script", "")
+        assert "${{ github.event.pull_request.title }}" not in body
+        assert "${{ github.head_ref }}" not in body

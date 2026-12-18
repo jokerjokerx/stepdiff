@@ -1,0 +1,948 @@
+{
+  "schema_version": "1.0",
+  "tool": {
+    "name": "stepdiff",
+    "version": "0.1.0",
+    "generated_at": "2026-12-18T05:12:07Z"
+  },
+  "base": {
+    "path": "examples\\demo\\base.step",
+    "size_bytes": 73424,
+    "sha256": "bcc2633660b747cb8247f1d3e9cb232e805f393720650abc33a641835ab54a3e",
+    "canonical_hash": "ae055bf8bc8a7bca4b9b9b321e5082568f322c323968ca2a34e7cf249afc678e",
+    "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+    "header": {
+      "file_description": [
+        "Open CASCADE Model"
+      ],
+      "file_name": {
+        "name": "Open CASCADE Shape Model",
+        "time_stamp": "2026-12-17T02:45:58",
+        "author": [
+          "Author"
+        ],
+        "organization": [
+          "Open CASCADE"
+        ],
+        "preprocessor_version": "Open CASCADE STEP processor 8.0",
+        "originating_system": "Open CASCADE 8.0",
+        "authorization": "Unknown"
+      },
+      "file_schema": [
+        "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }"
+      ]
+    },
+    "length_unit": "MM",
+    "length_unit_scale_mm": 1.0,
+    "root_names": [
+      "Gearbox"
+    ],
+    "entity_count": 1623,
+    "warnings": []
+  },
+  "head": {
+    "path": "examples\\demo\\head.step",
+    "size_bytes": 89640,
+    "sha256": "cd1cfbd099650069e590d6a4a43609dd30c5e7dbaef2b7f3f8a1fd1b8e1638fa",
+    "canonical_hash": "1c44e5cb5be1b157325431afc2dafbcdb11022e84f1df118dd98700ffda428ce",
+    "schema": "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }",
+    "header": {
+      "file_description": [
+        "Open CASCADE Model"
+      ],
+      "file_name": {
+        "name": "Open CASCADE Shape Model",
+        "time_stamp": "2026-12-17T02:45:58",
+        "author": [
+          "Author"
+        ],
+        "organization": [
+          "Open CASCADE"
+        ],
+        "preprocessor_version": "Open CASCADE STEP processor 8.0",
+        "originating_system": "Open CASCADE 8.0",
+        "authorization": "Unknown"
+      },
+      "file_schema": [
+        "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }"
+      ]
+    },
+    "length_unit": "MM",
+    "length_unit_scale_mm": 1.0,
+    "root_names": [
+      "Gearbox"
+    ],
+    "entity_count": 1976,
+    "warnings": []
+  },
+  "policy": {
+    "source": "examples\\demo\\.stepdiff.toml",
+    "general": {
+      "ignore_patterns": []
+    },
+    "gate": {
+      "volume": true,
+      "surface_area": false,
+      "topology": true,
+      "hausdorff": true,
+      "added": true,
+      "removed": true,
+      "placement": false,
+      "renamed": false,
+      "allow_added": [
+        "Sensor$"
+      ],
+      "allow_removed": []
+    },
+    "tolerances": {
+      "volume": {
+        "abs": 0.05,
+        "rel": 0.001
+      },
+      "surface_area": {
+        "abs": 0.1,
+        "rel": 0.001
+      },
+      "centroid": {
+        "abs": 0.05,
+        "rel": 0.001
+      },
+      "obb": {
+        "abs": 0.05,
+        "rel": 0.001
+      },
+      "principal_moments": {
+        "abs": 0.0,
+        "rel": 0.001
+      }
+    },
+    "surface": {
+      "max_hausdorff": 0.05,
+      "rel": 0.001,
+      "deflection": 0.02,
+      "angular_deflection": 0.25,
+      "sample_points": 2500,
+      "heatmap_vertices": 5000
+    },
+    "placement": {
+      "translation_mm": 0.01,
+      "rotation_deg": 0.01
+    },
+    "matching": {
+      "fingerprint_rel": 0.01,
+      "fingerprint_abs": 1e-06,
+      "iou_min": 0.2
+    }
+  },
+  "summary": {
+    "status": "fail",
+    "has_changes": true,
+    "counts": {
+      "base_instances": 4,
+      "head_instances": 5,
+      "ignored_base": 0,
+      "ignored_head": 0,
+      "matched": 4,
+      "l1_matches": 3,
+      "l2_matches": 1,
+      "l3_matches": 0,
+      "unchanged": 1,
+      "changed": 1,
+      "moved": 1,
+      "renamed": 1,
+      "added": 1,
+      "removed": 0
+    },
+    "alignment_passes": [
+      {
+        "level": "L1",
+        "rule": "same normalized instance path",
+        "matched": 3,
+        "remaining_base": 1,
+        "remaining_head": 2
+      },
+      {
+        "level": "L2",
+        "rule": "rigid-invariant fingerprint: volume + sorted OBB extents + sorted principal moments",
+        "matched": 1,
+        "remaining_base": 0,
+        "remaining_head": 1
+      },
+      {
+        "level": "L3",
+        "rule": "oriented-bounding-box IoU >= 0.2",
+        "matched": 0,
+        "remaining_base": 0,
+        "remaining_head": 1
+      }
+    ],
+    "ignored": {
+      "base": [],
+      "head": []
+    },
+    "gate": {
+      "failed": true,
+      "failed_count": 1,
+      "reasons": [
+        "surface distance on Bracket (Gearbox/SubAsm/Bracket): Hausdorff 2.9674 mm > tolerance 0.0604 mm (base→head 2.9674, head→base 2.9557)"
+      ],
+      "toggles": {
+        "volume": true,
+        "surface_area": false,
+        "topology": true,
+        "hausdorff": true,
+        "added": true,
+        "removed": true,
+        "placement": false,
+        "renamed": false
+      },
+      "allow_added": [
+        "Sensor$"
+      ],
+      "allow_removed": [],
+      "ignore_patterns": []
+    },
+    "timing_ms": {
+      "alignment": 1.235,
+      "parts": 1054.233,
+      "total": 1055.467
+    }
+  },
+  "added": [
+    {
+      "path": "Gearbox/Sensor",
+      "name": "Sensor",
+      "prototype": "p1:1:7",
+      "allowed": true,
+      "gated": false,
+      "world_centroid": [
+        73.0,
+        43.0,
+        3.0
+      ],
+      "metrics": {
+        "volume": 216.0,
+        "surface_area": 216.0,
+        "obb_dims": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "principal_moments": [
+          1296.0,
+          1296.0,
+          1296.0
+        ],
+        "centroid": [
+          3.0,
+          3.0,
+          3.0
+        ],
+        "char_size": 6.0
+      },
+      "topology": {
+        "faces": 6,
+        "edges": 12,
+        "shells": 1,
+        "solids": 1,
+        "vertices": 8
+      }
+    }
+  ],
+  "removed": [],
+  "parts": [
+    {
+      "id": "Gearbox/Housing",
+      "name": "Housing",
+      "base_name": "Housing",
+      "base_path": "Gearbox/Housing",
+      "head_path": "Gearbox/Housing",
+      "base_prototype": "p1:1:2",
+      "head_prototype": "p1:1:2",
+      "match_method": "L1",
+      "match_confidence": 1.0,
+      "l2": null,
+      "l3_iou": null,
+      "status": "unchanged",
+      "changed": false,
+      "renamed": false,
+      "moved": false,
+      "exceeded_metrics": [],
+      "gate_reasons": [],
+      "metrics": {
+        "volume": {
+          "name": "volume",
+          "unit": "mm^3",
+          "gated": true,
+          "exceeded": false,
+          "tolerance": 31.371681,
+          "channels": [
+            {
+              "label": "value",
+              "base": 31371.681469,
+              "head": 31371.681469,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 31.371681,
+              "exceeded": false
+            }
+          ]
+        },
+        "surface_area": {
+          "name": "surface_area",
+          "unit": "mm^2",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 10.174248,
+          "channels": [
+            {
+              "label": "value",
+              "base": 10174.24778,
+              "head": 10174.24778,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 10.174248,
+              "exceeded": false
+            }
+          ]
+        },
+        "obb_dims": {
+          "name": "obb_dims",
+          "unit": "mm",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 0.080621,
+          "channels": [
+            {
+              "label": "obb_dims[1]",
+              "base": 80.621407,
+              "head": 80.621407,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.080621,
+              "exceeded": false
+            },
+            {
+              "label": "obb_dims[2]",
+              "base": 51.000399,
+              "head": 51.000399,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.051,
+              "exceeded": false
+            },
+            {
+              "label": "obb_dims[3]",
+              "base": 8.0,
+              "head": 8.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            }
+          ]
+        },
+        "principal_moments": {
+          "name": "principal_moments",
+          "unit": "mm^5",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 23405.02804,
+          "channels": [
+            {
+              "label": "principal_moments[1]",
+              "base": 6764355.712813,
+              "head": 6764355.712813,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 6764.355713,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[2]",
+              "base": 16975303.595733,
+              "head": 16975303.595733,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 16975.303596,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[3]",
+              "base": 23405028.03954,
+              "head": 23405028.03954,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 23405.02804,
+              "exceeded": false
+            }
+          ]
+        }
+      },
+      "topology": {
+        "base": {
+          "faces": 7,
+          "edges": 15,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 10
+        },
+        "head": {
+          "faces": 7,
+          "edges": 15,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 10
+        },
+        "changed": false
+      },
+      "placement": {
+        "translation_mm": 0.0,
+        "rotation_deg": 0.0,
+        "moved": false,
+        "translation_tolerance_mm": 0.01,
+        "rotation_tolerance_deg": 0.01
+      },
+      "surface": {
+        "computed": false,
+        "identical": true,
+        "skipped_reason": "rigid-invariant metrics and topology are numerically identical; surface check skipped by the identical fast path",
+        "aligned": false,
+        "hausdorff_mm": 0.0,
+        "hausdorff_base_to_head_mm": 0.0,
+        "hausdorff_head_to_base_mm": 0.0,
+        "chamfer_mm": 0.0,
+        "mean_base_to_head_mm": 0.0,
+        "mean_head_to_base_mm": 0.0,
+        "p95_mm": 0.0,
+        "rms_mm": 0.0,
+        "tolerance_mm": 0.080621,
+        "exceeded": false,
+        "sample_points": 0
+      }
+    },
+    {
+      "id": "Gearbox/Pin",
+      "name": "Pin",
+      "base_name": "Bolt",
+      "base_path": "Gearbox/Bolt",
+      "head_path": "Gearbox/Pin",
+      "base_prototype": "p1:1:6",
+      "head_prototype": "p1:1:6",
+      "match_method": "L2",
+      "match_confidence": 1.0,
+      "l2": {
+        "cost": 0.0,
+        "channels": {
+          "volume": 0.0,
+          "obb_dims": 0.0,
+          "principal_moments": 0.0
+        }
+      },
+      "l3_iou": null,
+      "status": "renamed",
+      "changed": false,
+      "renamed": true,
+      "moved": false,
+      "exceeded_metrics": [],
+      "gate_reasons": [],
+      "metrics": {
+        "volume": {
+          "name": "volume",
+          "unit": "mm^3",
+          "gated": true,
+          "exceeded": false,
+          "tolerance": 0.192,
+          "channels": [
+            {
+              "label": "value",
+              "base": 192.0,
+              "head": 192.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.192,
+              "exceeded": false
+            }
+          ]
+        },
+        "surface_area": {
+          "name": "surface_area",
+          "unit": "mm^2",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 0.224,
+          "channels": [
+            {
+              "label": "value",
+              "base": 224.0,
+              "head": 224.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.224,
+              "exceeded": false
+            }
+          ]
+        },
+        "obb_dims": {
+          "name": "obb_dims",
+          "unit": "mm",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 0.05,
+          "channels": [
+            {
+              "label": "obb_dims[1]",
+              "base": 12.0,
+              "head": 12.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            },
+            {
+              "label": "obb_dims[2]",
+              "base": 4.0,
+              "head": 4.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            },
+            {
+              "label": "obb_dims[3]",
+              "base": 4.0,
+              "head": 4.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            }
+          ]
+        },
+        "principal_moments": {
+          "name": "principal_moments",
+          "unit": "mm^5",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 2.56,
+          "channels": [
+            {
+              "label": "principal_moments[1]",
+              "base": 512.0,
+              "head": 512.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.512,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[2]",
+              "base": 2560.0,
+              "head": 2560.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 2.56,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[3]",
+              "base": 2560.0,
+              "head": 2560.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 2.56,
+              "exceeded": false
+            }
+          ]
+        }
+      },
+      "topology": {
+        "base": {
+          "faces": 6,
+          "edges": 12,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 8
+        },
+        "head": {
+          "faces": 6,
+          "edges": 12,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 8
+        },
+        "changed": false
+      },
+      "placement": {
+        "translation_mm": 0.0,
+        "rotation_deg": 0.0,
+        "moved": false,
+        "translation_tolerance_mm": 0.01,
+        "rotation_tolerance_deg": 0.01
+      },
+      "surface": {
+        "computed": false,
+        "identical": true,
+        "skipped_reason": "rigid-invariant metrics and topology are numerically identical; surface check skipped by the identical fast path",
+        "aligned": false,
+        "hausdorff_mm": 0.0,
+        "hausdorff_base_to_head_mm": 0.0,
+        "hausdorff_head_to_base_mm": 0.0,
+        "chamfer_mm": 0.0,
+        "mean_base_to_head_mm": 0.0,
+        "mean_head_to_base_mm": 0.0,
+        "p95_mm": 0.0,
+        "rms_mm": 0.0,
+        "tolerance_mm": 0.05,
+        "exceeded": false,
+        "sample_points": 0
+      }
+    },
+    {
+      "id": "Gearbox/SubAsm/Bracket",
+      "name": "Bracket",
+      "base_name": "Bracket",
+      "base_path": "Gearbox/SubAsm/Bracket",
+      "head_path": "Gearbox/SubAsm/Bracket",
+      "base_prototype": "p1:1:4",
+      "head_prototype": "p1:1:4",
+      "match_method": "L1",
+      "match_confidence": 1.0,
+      "l2": null,
+      "l3_iou": null,
+      "status": "changed",
+      "changed": true,
+      "renamed": false,
+      "moved": false,
+      "exceeded_metrics": [
+        "obb_dims",
+        "principal_moments",
+        "hausdorff"
+      ],
+      "gate_reasons": [
+        "surface distance on Bracket (Gearbox/SubAsm/Bracket): Hausdorff 2.9674 mm > tolerance 0.0604 mm (base→head 2.9674, head→base 2.9557)"
+      ],
+      "metrics": {
+        "volume": {
+          "name": "volume",
+          "unit": "mm^3",
+          "gated": true,
+          "exceeded": false,
+          "tolerance": 13.928761,
+          "channels": [
+            {
+              "label": "value",
+              "base": 13928.761102,
+              "head": 13928.761102,
+              "delta": -0.0,
+              "rel": -0.0,
+              "tolerance": 13.928761,
+              "exceeded": false
+            }
+          ]
+        },
+        "surface_area": {
+          "name": "surface_area",
+          "unit": "mm^2",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 6.031416,
+          "channels": [
+            {
+              "label": "value",
+              "base": 6031.415927,
+              "head": 6031.415927,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 6.031416,
+              "exceeded": false
+            }
+          ]
+        },
+        "obb_dims": {
+          "name": "obb_dims",
+          "unit": "mm",
+          "gated": false,
+          "exceeded": true,
+          "tolerance": 0.060409,
+          "channels": [
+            {
+              "label": "obb_dims[1]",
+              "base": 60.40901,
+              "head": 60.243005,
+              "delta": -0.166005,
+              "rel": -0.002748015,
+              "tolerance": 0.060409,
+              "exceeded": true
+            },
+            {
+              "label": "obb_dims[2]",
+              "base": 40.61617,
+              "head": 40.365439,
+              "delta": -0.250731,
+              "rel": -0.00617318,
+              "tolerance": 0.05,
+              "exceeded": true
+            },
+            {
+              "label": "obb_dims[3]",
+              "base": 6.0,
+              "head": 6.0,
+              "delta": -0.0,
+              "rel": -0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            }
+          ]
+        },
+        "principal_moments": {
+          "name": "principal_moments",
+          "unit": "mm^5",
+          "gated": false,
+          "exceeded": true,
+          "tolerance": 6204.391419,
+          "channels": [
+            {
+              "label": "principal_moments[1]",
+              "base": 1946410.461825,
+              "head": 1946572.292308,
+              "delta": 161.830483,
+              "rel": 8.3143e-05,
+              "tolerance": 1946.572292,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[2]",
+              "base": 4310373.882556,
+              "head": 4341391.692908,
+              "delta": 31017.810352,
+              "rel": 0.007196083,
+              "tolerance": 4341.391693,
+              "exceeded": true
+            },
+            {
+              "label": "principal_moments[3]",
+              "base": 6173211.777769,
+              "head": 6204391.418604,
+              "delta": 31179.640835,
+              "rel": 0.005050797,
+              "tolerance": 6204.391419,
+              "exceeded": true
+            }
+          ]
+        }
+      },
+      "topology": {
+        "base": {
+          "faces": 7,
+          "edges": 15,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 10
+        },
+        "head": {
+          "faces": 7,
+          "edges": 15,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 10
+        },
+        "changed": false
+      },
+      "placement": {
+        "translation_mm": 0.0,
+        "rotation_deg": 0.0,
+        "moved": false,
+        "translation_tolerance_mm": 0.01,
+        "rotation_tolerance_deg": 0.01
+      },
+      "surface": {
+        "computed": true,
+        "identical": false,
+        "skipped_reason": "",
+        "aligned": true,
+        "hausdorff_mm": 2.967381,
+        "hausdorff_base_to_head_mm": 2.967381,
+        "hausdorff_head_to_base_mm": 2.955678,
+        "chamfer_mm": 0.246071,
+        "mean_base_to_head_mm": 0.246936,
+        "mean_head_to_base_mm": 0.245206,
+        "p95_mm": 1.320704,
+        "rms_mm": 0.567273,
+        "tolerance_mm": 0.060409,
+        "exceeded": true,
+        "sample_points": 5460
+      }
+    },
+    {
+      "id": "Gearbox/SubAsm/Cover",
+      "name": "Cover",
+      "base_name": "Cover",
+      "base_path": "Gearbox/SubAsm/Cover",
+      "head_path": "Gearbox/SubAsm/Cover",
+      "base_prototype": "p1:1:5",
+      "head_prototype": "p1:1:5",
+      "match_method": "L1",
+      "match_confidence": 1.0,
+      "l2": null,
+      "l3_iou": null,
+      "status": "moved",
+      "changed": false,
+      "renamed": false,
+      "moved": true,
+      "exceeded_metrics": [],
+      "gate_reasons": [],
+      "metrics": {
+        "volume": {
+          "name": "volume",
+          "unit": "mm^3",
+          "gated": true,
+          "exceeded": false,
+          "tolerance": 4.0,
+          "channels": [
+            {
+              "label": "value",
+              "base": 4000.0,
+              "head": 4000.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 4.0,
+              "exceeded": false
+            }
+          ]
+        },
+        "surface_area": {
+          "name": "surface_area",
+          "unit": "mm^2",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 1.6,
+          "channels": [
+            {
+              "label": "value",
+              "base": 1600.0,
+              "head": 1600.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 1.6,
+              "exceeded": false
+            }
+          ]
+        },
+        "obb_dims": {
+          "name": "obb_dims",
+          "unit": "mm",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 0.05,
+          "channels": [
+            {
+              "label": "obb_dims[1]",
+              "base": 20.0,
+              "head": 20.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            },
+            {
+              "label": "obb_dims[2]",
+              "base": 20.0,
+              "head": 20.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            },
+            {
+              "label": "obb_dims[3]",
+              "base": 10.0,
+              "head": 10.0,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 0.05,
+              "exceeded": false
+            }
+          ]
+        },
+        "principal_moments": {
+          "name": "principal_moments",
+          "unit": "mm^5",
+          "gated": false,
+          "exceeded": false,
+          "tolerance": 266.666667,
+          "channels": [
+            {
+              "label": "principal_moments[1]",
+              "base": 166666.666667,
+              "head": 166666.666667,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 166.666667,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[2]",
+              "base": 166666.666667,
+              "head": 166666.666667,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 166.666667,
+              "exceeded": false
+            },
+            {
+              "label": "principal_moments[3]",
+              "base": 266666.666667,
+              "head": 266666.666667,
+              "delta": 0.0,
+              "rel": 0.0,
+              "tolerance": 266.666667,
+              "exceeded": false
+            }
+          ]
+        }
+      },
+      "topology": {
+        "base": {
+          "faces": 6,
+          "edges": 12,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 8
+        },
+        "head": {
+          "faces": 6,
+          "edges": 12,
+          "shells": 1,
+          "solids": 1,
+          "vertices": 8
+        },
+        "changed": false
+      },
+      "placement": {
+        "translation_mm": 5.0,
+        "rotation_deg": 0.0,
+        "moved": true,
+        "translation_tolerance_mm": 0.01,
+        "rotation_tolerance_deg": 0.01
+      },
+      "surface": {
+        "computed": false,
+        "identical": true,
+        "skipped_reason": "rigid-invariant metrics and topology are numerically identical; surface check skipped by the identical fast path",
+        "aligned": false,
+        "hausdorff_mm": 0.0,
+        "hausdorff_base_to_head_mm": 0.0,
+        "hausdorff_head_to_base_mm": 0.0,
+        "chamfer_mm": 0.0,
+        "mean_base_to_head_mm": 0.0,
+        "mean_head_to_base_mm": 0.0,
+        "p95_mm": 0.0,
+        "rms_mm": 0.0,
+        "tolerance_mm": 0.05,
+        "exceeded": false,
+        "sample_points": 0
+      }
+    }
+  ]
+}

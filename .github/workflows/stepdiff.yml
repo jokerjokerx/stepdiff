@@ -1,0 +1,367 @@
+name: STEP-Diff CAD-CI
+
+# Hard-engineering PR gate: compares every changed STEP file against its
+# base-branch revision (new files are compared against an empty baseline,
+# deleted files against an empty head), posts a Markdown review comment,
+# uploads the JSON / HTML heat-map artifacts, and fails the check when a
+# policy gate trips or a file cannot be processed.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "**/*.step"
+      - "**/*.stp"
+      - "**/*.Step"
+      - "**/*.Stp"
+      - "**/*.STEP"
+      - "**/*.STP"
+      - ".stepdiff.toml"
+      - ".github/workflows/stepdiff.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: stepdiff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  stepdiff:
+    name: STEP geometry & BOM diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch base branch
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          # Branch names are passed through an env var, never interpolated into
+          # the script, so unusual ref names cannot break quoting or inject code.
+          git fetch --no-tags origin \
+            "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install STEP-Diff
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+
+      - name: Compare changed STEP files
+        id: compare
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -uo pipefail
+          base_branch="origin/${BASE_REF}"
+          out="stepdiff-out"
+          rm -rf "$out"
+          mkdir -p "$out"
+
+          compared=0
+          added_files=0
+          removed_files=0
+          renamed_files=0
+          skipped=0
+          errors=0
+          error_code=0
+          gate_failed=0
+          sections=()
+          error_files=()
+
+          # Inline code span with any backtick in the path neutralised so the
+          # Markdown cannot be broken by a crafted file name.
+          mdcode() {
+            local s="$1"
+            local bt=$'\x60'
+            local qt="'"
+            s="${s//$bt/$qt}"
+            s="${s//$'\n'/ }"
+            printf '%s' "$s"
+          }
+
+          # -z keeps spaces / Chinese / newlines in paths intact (no quoting).
+          # -M100% detects only byte-identical renames: STEP files share a huge
+          # ISO-10303 boilerplate, so git's default 50% similarity would pair an
+          # unrelated deleted and added file as a "rename". A renamed + edited
+          # file therefore shows up as D+A and is judged by allow_removed /
+          # allow_added, which is the conservative CAD-BOM reading.
+          diff_file="$(mktemp)"
+          if ! git -c core.quotePath=false diff --name-status -z -M100% \
+              --diff-filter=ACMRD "${base_branch}...HEAD" > "$diff_file"; then
+            echo "::error::git diff against ${base_branch} failed (merge-base or fetch problem)"
+            errors=$((errors + 1))
+            error_code=3
+          fi
+
+          while IFS= read -r -d '' st && IFS= read -r -d '' p1; do
+            old="$p1"
+            new="$p1"
+            case "$st" in
+              R*|C*)
+                if ! IFS= read -r -d '' p2; then
+                  echo "::error::malformed git diff output for ${st} entry"
+                  errors=$((errors + 1))
+                  error_code=3
+                  break
+                fi
+                old="$p1"
+                new="$p2"
+                ;;
+            esac
+            case "${new,,}" in
+              *.step|*.stp) ;;
+              *) skipped=$((skipped + 1)); continue ;;
+            esac
+
+            mode="pair"
+            case "$st" in
+              A*) mode="added" ;;
+              D*) mode="removed" ;;
+              R*) mode="pair"; renamed_files=$((renamed_files + 1)) ;;
+              C*) mode="pair" ;;
+            esac
+            compared=$((compared + 1))
+
+            # Leading dots would make the report a hidden file that
+            # actions/upload-artifact skips by default; a purely non-ASCII name
+            # collapses to "step" (plus the sha1 suffix, so it stays unique).
+            safe="$(basename -- "$new" | tr -cd 'A-Za-z0-9._-' | sed -e 's/^[._-]*//' | cut -c1-40)"
+            safe="${safe:-step}"
+            slug="${safe}_$(printf '%s' "$new" | sha1sum | cut -c1-8)"
+
+            case "$mode" in
+              added)
+                added_files=$((added_files + 1))
+                heading="$(mdcode "$new") （新增文件 · 与空基线对比）"
+                ;;
+              removed)
+                removed_files=$((removed_files + 1))
+                heading="$(mdcode "$new") （删除文件 · 与空 head 对比）"
+                ;;
+              *)
+                if [ "$old" != "$new" ]; then
+                  heading="$(mdcode "$old") → $(mdcode "$new")"
+                else
+                  heading="$(mdcode "$new")"
+                fi
+                ;;
+            esac
+
+            mkdir -p "$out/base" "$out/head"
+            failed=0
+            if [ "$mode" = "pair" ] || [ "$mode" = "removed" ]; then
+              if ! git cat-file -e "${base_branch}:${old}" 2>/dev/null || \
+                 ! git show "${base_branch}:${old}" > "$out/base/$slug" 2>/dev/null; then
+                echo "::error::cannot read base revision of ${old} from ${base_branch}"
+                errors=$((errors + 1))
+                error_code=3
+                error_files+=("${old} (base revision missing)")
+                failed=1
+              fi
+            fi
+            if [ "$failed" -eq 0 ] && { [ "$mode" = "pair" ] || [ "$mode" = "added" ]; }; then
+              if ! cp -- "$new" "$out/head/$slug"; then
+                echo "::error::cannot read head file ${new}"
+                errors=$((errors + 1))
+                error_code=3
+                error_files+=("${new} (head file missing)")
+                failed=1
+              fi
+            fi
+            [ "$failed" -eq 0 ] || continue
+
+            case "$mode" in
+              pair) args=(-m stepdiff compare "$out/base/$slug" "$out/head/$slug") ;;
+              added) args=(-m stepdiff.reporters.empty_baseline added "$out/head/$slug") ;;
+              removed) args=(-m stepdiff.reporters.empty_baseline removed "$out/base/$slug") ;;
+            esac
+            args+=(--json "$out/$slug.json" --md "$out/$slug.md" --html "$out/$slug.html" --quiet)
+            if [ -f ".stepdiff.toml" ]; then
+              args+=(--policy ".stepdiff.toml")
+            fi
+
+            # Guard the exit code: an explicit `shell: bash` step runs under
+            # `bash -eo pipefail`, which would abort the whole script before we
+            # can record rc (gate exit 2 / tool error 3). The `|| rc=$?` form
+            # disables errexit for this one command without changing anything
+            # else (and behaves the same when -e is not set).
+            rc=0
+            python "${args[@]}" || rc=$?
+            if [ "$rc" -eq 2 ]; then
+              gate_failed=1
+            elif [ "$rc" -ne 0 ]; then
+              echo "::error::stepdiff failed on ${new} (exit ${rc})"
+              errors=$((errors + 1))
+              [ "$error_code" -ne 0 ] || error_code="$rc"
+              error_files+=("${new} (exit ${rc})")
+            fi
+
+            # Per-file section: strip the machine marker, keep the report body.
+            section="$(mktemp)"
+            {
+              echo "### ${heading}"
+              echo
+              if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+                echo "> ⚠️ stepdiff 处理失败（exit ${rc}），以下内容可能不完整。"
+                echo
+              fi
+              if [ -f "$out/$slug.md" ]; then
+                grep -v -F '<!-- stepdiff-report -->' "$out/$slug.md" || true
+              fi
+              echo
+            } > "$section"
+            sections+=("$section")
+          done < "$diff_file"
+          rm -f "$diff_file"
+
+          if [ "$errors" -gt 0 ]; then
+            status=3
+          elif [ "$gate_failed" -gt 0 ]; then
+            status=2
+          else
+            status=0
+          fi
+
+          {
+            echo "<!-- stepdiff-report -->"
+            echo "<!-- stepdiff-summary compared=${compared} added=${added_files} removed=${removed_files} renamed=${renamed_files} skipped=${skipped} errors=${errors} status=${status} -->"
+          } > "$out/pr_comment.md"
+
+          if [ "$compared" -eq 0 ] && [ "$errors" -eq 0 ]; then
+            {
+              echo
+              echo "> **STEP-Diff**：本次 PR 未包含可比较的 STEP 文件变更（跳过 ${skipped} 个）。"
+              echo
+            } >> "$out/pr_comment.md"
+          else
+            {
+              echo
+              echo "**共比较 ${compared} 个 STEP 文件**（新增 ${added_files} · 删除 ${removed_files} · 重命名 ${renamed_files}）· 总体门禁：$([ "$errors" -eq 0 ] && [ "$gate_failed" -eq 0 ] && echo '✅ 通过' || echo '❌ 未通过')"
+              echo
+              if [ "$gate_failed" -gt 0 ]; then
+                echo "> 门禁未通过：阻止合并。请查看下方原因与 \`stepdiff-reports\` 工件中的 \`diff_3d.html\` 热力图。"
+                echo
+              fi
+              if [ "$errors" -gt 0 ]; then
+                echo "> ⚠️ ${errors} 个文件处理出错（退出码非 0/2），详见 Actions 日志："
+                for e in "${error_files[@]}"; do
+                  echo "> - \`$(mdcode "$e")\`"
+                done
+                echo
+              fi
+              if [ "$skipped" -gt 0 ]; then
+                echo "> 跳过 ${skipped} 个非 STEP / 未知状态文件。"
+                echo
+              fi
+            } >> "$out/pr_comment.md"
+            for s in "${sections[@]}"; do
+              cat "$s" >> "$out/pr_comment.md"
+              echo >> "$out/pr_comment.md"
+              echo "---" >> "$out/pr_comment.md"
+              echo >> "$out/pr_comment.md"
+              rm -f "$s"
+            done
+          fi
+
+          # Working copies of the input files are not part of the artifact.
+          rm -rf "$out/base" "$out/head"
+
+          # Job summary visible on the Actions run page.
+          {
+            echo "## STEP-Diff CAD-CI"
+            echo
+            sed -n '1,100p' "$out/pr_comment.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "status=$status"
+            echo "compared=$compared"
+            echo "errors=$errors"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ "$errors" -gt 0 ]; then
+            [ "$error_code" -ne 0 ] || error_code=3
+            exit "$error_code"
+          fi
+          exit 0
+
+      - name: Upload STEP-Diff report artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stepdiff-reports
+          path: stepdiff-out/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Post or update PR review comment
+        if: always() && github.event_name == 'pull_request' && hashFiles('stepdiff-out/pr_comment.md') != ''
+        uses: actions/github-script@v8
+        env:
+          PR_COMMENT_PATH: stepdiff-out/pr_comment.md
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- stepdiff-report -->';
+            // GitHub rejects issue comments longer than 65,536 characters.
+            const MAX_LEN = 65000;
+            let body = fs.readFileSync(process.env.PR_COMMENT_PATH, 'utf8');
+            if (!body.includes(marker)) {
+              core.warning('STEP-Diff comment file is missing the upsert marker; not posting.');
+              return;
+            }
+            const originalLen = body.length;
+            if (body.length > MAX_LEN) {
+              const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+              const note = `\n\n> ⚠️ 报告超过 GitHub 评论长度上限，已截断（原长 ${originalLen} 字符）。完整报告请查看 [本次运行工件](${runUrl}) 中的 \`stepdiff-reports\`。\n`;
+              let cut = body.lastIndexOf('\n', MAX_LEN - note.length);
+              if (cut < Math.floor(MAX_LEN * 0.6)) { cut = MAX_LEN - note.length; }
+              body = body.slice(0, cut) + note;
+              core.info(`STEP-Diff comment truncated: ${originalLen} -> ${body.length} chars`);
+            }
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number, per_page: 100
+              });
+              const previous = comments.find((c) => c.body && c.body.includes(marker));
+              if (previous) {
+                await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+                core.info(`Updated STEP-Diff comment #${previous.id}`);
+              } else {
+                const created = await github.rest.issues.createComment({ owner, repo, issue_number, body });
+                core.info(`Created STEP-Diff comment #${created.data.id}`);
+              }
+            } catch (err) {
+              // Fork PRs may lack write permission; the gate result below must
+              // still stand, so report the failure without failing the job.
+              core.warning(`Could not post the STEP-Diff comment: ${err.message}`);
+            }
+
+      - name: Enforce gate (block merge on failure or report errors)
+        if: always() && steps.compare.outputs.status != '' && steps.compare.outputs.status != '0'
+        shell: bash
+        env:
+          COMPARE_STATUS: ${{ steps.compare.outputs.status }}
+        run: |
+          echo "::error::STEP-Diff CAD-CI failed (status=${COMPARE_STATUS}) — merge blocked."
+          exit 2

@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEP-Diff · CAD-CI 3D 差异报告</title>
+<style>
+  :root {
+    --bg: #080e1a;
+    --panel: #0d1628;
+    --panel-2: #111c31;
+    --line: rgba(148, 163, 184, 0.16);
+    --line-strong: rgba(148, 163, 184, 0.3);
+    --text: #e2e8f0;
+    --muted: #8ea0b8;
+    --dim: #64748b;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --bad: #ef4444;
+    --warn: #f59e0b;
+    --violet: #a78bfa;
+    --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+      radial-gradient(900px 500px at 0% 0%, rgba(167, 139, 250, 0.08), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font: 14px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px 28px; border-bottom: 1px solid var(--line);
+    background: rgba(8, 14, 26, 0.82); backdrop-filter: blur(10px);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+  .brand .logo { color: var(--accent); font-size: 18px; }
+  .brand .sep { color: var(--dim); font-weight: 400; }
+  .brand .tag { font-weight: 500; color: var(--muted); font-size: 13px; padding: 2px 9px; border: 1px solid var(--line-strong); border-radius: 999px; margin-left: 4px; }
+  .brand small { color: var(--dim); font-weight: 400; font-size: 12px; margin-left: 6px; font-family: var(--mono); }
+  .pill { padding: 7px 14px; border-radius: 999px; font-weight: 700; font-size: 13px; letter-spacing: .01em; border: 1px solid transparent; white-space: nowrap; }
+  .pill.ok { color: #86efac; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.45); }
+  .pill.bad { color: #fca5a5; background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.45); }
+  main { max-width: 1500px; margin: 0 auto; padding: 22px 28px 48px; }
+  .overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+  .files { display: flex; flex-wrap: wrap; gap: 10px 26px; min-width: 0; }
+  .file { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .file .k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
+  .file .v { font-family: var(--mono); font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; }
+  .file .v em { font-style: normal; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .chip b { color: var(--text); font-family: var(--mono); font-size: 13px; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .gate { background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; }
+  .gate h3 { margin: 0 0 6px; font-size: 13.5px; color: #fca5a5; }
+  .gate ul { margin: 0; padding-left: 18px; }
+  .gate li { font-family: var(--mono); font-size: 12.5px; color: #fbd5d5; overflow-wrap: anywhere; }
+  .hidden { display: none !important; }
+
+  .workbench { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: stretch; }
+  .side { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; min-height: 0; }
+  .side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .side-head h2 { margin: 0; font-size: 14px; letter-spacing: .04em; color: var(--text); }
+  .btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .opts { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; margin: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  .opts label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .opts label.sel { justify-content: space-between; cursor: default; }
+  .opts input { accent-color: var(--accent); }
+  .opts select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: 7px; font-size: 12px; padding: 3px 6px; max-width: 170px; }
+  .part-list { flex: 1 1 auto; overflow-y: auto; max-height: 520px; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
+  .part-list::-webkit-scrollbar { width: 6px; }
+  .part-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 99px; }
+  .part-item {
+    display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+    background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 7px 8px;
+    color: var(--text); cursor: pointer; font: inherit;
+  }
+  .part-item:hover { background: var(--panel-2); border-color: var(--line); }
+  .part-item.active { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.5); }
+  .part-item .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.12); }
+  .part-item .text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+  .part-item .text b { font-weight: 600; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .part-item .text small { font-family: var(--mono); font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .part-item .badge { flex: none; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: rgba(148, 163, 184, 0.06); white-space: nowrap; }
+
+  .viewport-wrap { min-width: 0; }
+  .viewport {
+    position: relative; width: 100%; height: 600px; min-height: 420px; overflow: hidden;
+    border-radius: 16px; border: 1px solid var(--line);
+    background: radial-gradient(800px 400px at 50% 0%, #142238, #0a101c 75%);
+  }
+  .viewport canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  .viewport canvas:active { cursor: grabbing; }
+  .hud { position: absolute; pointer-events: none; }
+  .hud-top { left: 14px; top: 12px; max-width: min(640px, calc(100% - 28px)); padding: 8px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); }
+  .hud-top b { color: var(--text); font-size: 13px; }
+  .hud-top code { font-family: var(--mono); font-size: 11px; color: #93c5fd; }
+  .hud-top .warn { color: #fcd34d; }
+  .legend { right: 14px; top: 12px; width: 240px; padding: 10px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); }
+  .legend .bar { height: 8px; border-radius: 99px; background: linear-gradient(90deg, #22c55e 0%, #eab308 33%, #f97316 62%, #ef4444 100%); }
+  .legend .scale { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .legend .cap { margin-top: 6px; font-size: 11px; color: var(--dim); line-height: 1.35; }
+  .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 11px; color: var(--dim); background: rgba(8, 14, 26, 0.55); padding: 3px 10px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
+  .fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: 13px; background: rgba(8, 14, 26, 0.9); }
+
+  .tables { margin-top: 26px; }
+  .tables h2 { font-size: 14px; letter-spacing: .04em; margin: 22px 0 10px; color: var(--text); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; padding: 10px 12px; color: var(--dim); font-weight: 600; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid var(--line); white-space: nowrap; background: rgba(148, 163, 184, 0.04); }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td.mono, th.mono { font-family: var(--mono); font-size: 11.5px; }
+  td.num { text-align: right; font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+  .nowrap { white-space: nowrap; }
+  .tag-bad { display: inline-block; padding: 1px 7px; border-radius: 6px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; font-size: 11px; white-space: nowrap; }
+  .tag-ok { display: inline-block; padding: 1px 7px; border-radius: 6px; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.35); color: #86efac; font-size: 11px; white-space: nowrap; }
+  .tag-warn { display: inline-block; padding: 1px 7px; border-radius: 6px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; font-size: 11px; white-space: nowrap; }
+  .dot-inline { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .footnote { color: var(--dim); font-size: 12px; margin: 8px 2px; line-height: 1.7; }
+  .empty { padding: 18px; text-align: center; color: var(--dim); }
+  #partsTable tbody tr.clickable { cursor: pointer; }
+  #partsTable tbody tr.clickable:hover td { background: rgba(56, 189, 248, 0.06); }
+  #partsTable tbody tr.active td { background: rgba(56, 189, 248, 0.12); }
+
+  @media (max-width: 980px) {
+    main { padding: 16px; }
+    .topbar { padding: 12px 16px; flex-wrap: wrap; }
+    .workbench { grid-template-columns: 1fr; }
+    .part-list { max-height: 220px; }
+    .viewport { height: 460px; }
+    .legend { width: 200px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">◈</span> STEP-Diff <span class="sep">/</span> CAD-CI <span class="tag">3D 差异报告</span><small id="toolMeta"></small></div>
+    <div id="statusPill" class="pill">…</div>
+  </header>
+
+  <main>
+    <section class="overview">
+      <div class="files">
+        <div class="file"><span class="k">Base</span><span id="baseInfo" class="v"></span></div>
+        <div class="file"><span class="k">Head</span><span id="headInfo" class="v"></span></div>
+      </div>
+      <div id="countChips" class="chips"></div>
+    </section>
+
+    <div id="gateBox" class="gate hidden">
+      <h3 id="gateTitle"></h3>
+      <ul id="gateReasons"></ul>
+    </div>
+
+    <section class="workbench">
+      <aside class="side">
+        <div class="side-head">
+          <h2>零件视图</h2>
+          <button id="showAllBtn" class="btn" type="button">显示全部</button>
+        </div>
+        <div class="opts">
+          <label><input type="checkbox" id="onlyChanged" checked> 仅显示变化零件</label>
+          <label><input type="checkbox" id="heatToggle" checked> 偏差热力图（绿 → 黄 → 红）</label>
+          <label class="sel"><span>叠加显示</span>
+            <select id="overlayMode">
+              <option value="overlay">叠加（基线半透明）</option>
+              <option value="head">仅当前 Head</option>
+              <option value="base">仅基线 Base</option>
+            </select>
+          </label>
+        </div>
+        <div id="partList" class="part-list"></div>
+      </aside>
+
+      <div class="viewport-wrap">
+        <div id="viewport" class="viewport">
+          <div id="hudTop" class="hud hud-top">正在加载 3D 视图…</div>
+          <div id="legend" class="hud legend">
+            <div class="bar"></div>
+            <div class="scale"><span id="legMin">0</span><span id="legMid">容差</span><span id="legMax">最大偏差</span></div>
+            <div class="cap" id="legCap">顶点颜色 = 该顶点到对侧网格表面的距离；按零件各自容差与最大偏差归一。</div>
+          </div>
+          <div id="viewerFallback" class="fallback hidden"></div>
+          <div class="hint">左键 旋转 · 右键 / Shift+左键 平移 · 滚轮 缩放 · 双击 适应视图</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tables">
+      <h2>零件对比</h2>
+      <div class="table-wrap"><table id="partsTable">
+        <thead><tr>
+          <th>零件</th><th>路径</th><th>变化</th><th>匹配</th><th>超标指标</th><th>关键数值</th><th class="num">Hausdorff</th><th class="num">体积 Δ</th>
+        </tr></thead>
+        <tbody id="partsBody"></tbody>
+      </table></div>
+
+      <div id="bomSection"></div>
+
+      <h2>图例与说明</h2>
+      <p class="footnote">
+        <span class="dot-inline" style="background:#f59e0b"></span>几何变更（changed）·
+        <span class="dot-inline" style="background:#38bdf8"></span>仅位移（moved）·
+        <span class="dot-inline" style="background:#a78bfa"></span>仅重命名（renamed）·
+        <span class="dot-inline" style="background:#22c55e"></span>新增（added）·
+        <span class="dot-inline" style="background:#ef4444"></span>删除（removed）·
+        <span class="dot-inline" style="background:#94a3b8"></span>未变化（unchanged）。
+        热力图仅对「几何变更」零件展示：基线网格已被刚体对齐到当前零件局部坐标系，顶点颜色表示该顶点到对侧三角网格表面的精确点-三角形距离（双向），黄色对应策略容差、红色对应本零件最大偏差。本页为单文件离线报告，Three.js 已内嵌，无需联网。
+      </p>
+    </section>
+  </main>
+
+  <script>/*__THREE_JS__*/</script>
+  <script id="stepdiff-data" type="application/json">__STEPDIFF_DATA__</script>
+  <script>
+  (function () {
+    'use strict';
+    var PAYLOAD = JSON.parse(document.getElementById('stepdiff-data').textContent);
+    var REPORT = PAYLOAD.report || {};
+    var VIEW = PAYLOAD.view || { meshes: {}, parts: [] };
+    VIEW.meshes = VIEW.meshes || {};
+    VIEW.parts = Array.isArray(VIEW.parts) ? VIEW.parts : [];
+    var summary = REPORT.summary || {};
+    var counts = summary.counts || {};
+    var gate = summary.gate || {};
+    var policy = REPORT.policy || {};
+    var STATUS = {
+      unchanged: { label: '未变化', hex: '#94a3b8', three: 0x94a3b8, rank: 5 },
+      changed:   { label: '几何变更', hex: '#f59e0b', three: 0xf59e0b, rank: 0 },
+      moved:     { label: '仅位移', hex: '#38bdf8', three: 0x38bdf8, rank: 1 },
+      renamed:   { label: '仅重命名', hex: '#a78bfa', three: 0xa78bfa, rank: 2 },
+      added:     { label: '新增', hex: '#22c55e', three: 0x22c55e, rank: 3 },
+      removed:   { label: '删除', hex: '#ef4444', three: 0xef4444, rank: 4 }
+    };
+    // A report with no differences (every part unchanged) starts with the
+    // "only changed" filter off, otherwise the 3D view would open empty.
+    var HAS_DIFFERENCES = VIEW.parts.some(function (e) { return e.status !== 'unchanged'; });
+    var state = { selected: null, onlyChanged: HAS_DIFFERENCES, heat: true, overlayMode: 'overlay' };
+
+    function $(id) { return document.getElementById(id); }
+    function esc(v) {
+      return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function basename(p) { return String(p || '').split(/[\\/]/).pop() || ''; }
+    function fmt(v, d) {
+      if (v == null || isNaN(v)) { return '—'; }
+      return Number(v).toFixed(d == null ? 4 : d);
+    }
+    function fmtSigned(v, d) {
+      if (v == null || isNaN(v)) { return '—'; }
+      var s = Number(v).toFixed(d == null ? 4 : d);
+      return (Number(v) > 0 ? '+' : '') + s;
+    }
+    function pct(rel) { return rel == null ? '—' : (rel * 100 >= 0 ? '+' : '') + (rel * 100).toFixed(3) + '%'; }
+    function schemaShort(s) { s = String(s || '').trim(); return s ? s.split(/\s+/)[0] : 'STEP'; }
+    function statusOf(e) { return STATUS[e.status] ? e.status : 'unchanged'; }
+
+    // ------------------------------------------------------------------ overview
+    function fillOverview() {
+      var pill = $('statusPill');
+      var pass = summary.status === 'pass';
+      pill.className = 'pill ' + (pass ? 'ok' : 'bad');
+      pill.textContent = pass ? '✅ 门禁通过 · PASS' : '❌ 门禁未通过 · FAIL';
+      $('toolMeta').textContent = (REPORT.tool && REPORT.tool.version ? 'v' + REPORT.tool.version : '');
+      var b = REPORT.base || {}, h = REPORT.head || {};
+      $('baseInfo').innerHTML = esc(basename(b.path)) + ' <em>· ' + esc(schemaShort(b.schema)) + ' · ' + esc(b.length_unit || 'MM') +
+        ' · sha ' + esc(String(b.sha256 || b.canonical_hash || '—').slice(0, 12)) + '</em>';
+      $('headInfo').innerHTML = esc(basename(h.path)) + ' <em>· ' + esc(schemaShort(h.schema)) + ' · ' + esc(h.length_unit || 'MM') +
+        ' · sha ' + esc(String(h.sha256 || h.canonical_hash || '—').slice(0, 12)) + '</em>';
+      var totalIgnored = ((summary.ignored || {}).base || []).length + ((summary.ignored || {}).head || []).length;
+      var chips = [
+        ['匹配', counts.matched || 0, '#38bdf8'], ['未变化', counts.unchanged || 0, '#94a3b8'],
+        ['几何变更', counts.changed || 0, '#f59e0b'], ['位移', counts.moved || 0, '#38bdf8'],
+        ['重命名', counts.renamed || 0, '#a78bfa'], ['新增', counts.added || 0, '#22c55e'],
+        ['删除', counts.removed || 0, '#ef4444'], ['忽略', totalIgnored, '#64748b']
+      ];
+      $('countChips').innerHTML = chips.map(function (c) {
+        return '<span class="chip"><span class="dot" style="background:' + c[2] + '"></span>' + c[0] + ' <b>' + esc(c[1]) + '</b></span>';
+      }).join('');
+      var gateReasons = Array.isArray(gate.reasons) ? gate.reasons : [];
+      if (gate.failed) {
+        var gateCount = gate.failed_count != null ? gate.failed_count : gateReasons.length;
+        $('gateBox').classList.remove('hidden');
+        $('gateTitle').textContent = '门禁未通过（' + gateCount + ' 项）';
+        $('gateReasons').innerHTML = gateReasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
+      } else {
+        $('gateBox').classList.add('hidden');
+      }
+      var timing = summary.timing_ms || {};
+      var foot = document.querySelector('.footnote');
+      if (foot) {
+        foot.innerHTML += '<br>stepdiff ' + esc((REPORT.tool || {}).version || '') + ' · 生成于 ' + esc((REPORT.tool || {}).generated_at || '') +
+          ' · alignment ' + esc(timing.alignment) + ' ms / parts ' + esc(timing.parts) + ' ms / total ' + esc(timing.total) + ' ms';
+      }
+    }
+
+    // ------------------------------------------------------------------ tables
+    function cellMetricText(part) {
+      var bits = [];
+      var m = part.metrics || {};
+      ['volume', 'surface_area'].forEach(function (name) {
+        var metric = m[name] || {};
+        var ch = (metric.channels || [])[0];
+        if (ch && ch.exceeded) {
+          bits.push((name === 'volume' ? 'ΔV ' : 'ΔA ') + fmtSigned(ch.delta, 4) + ' ' + (name === 'volume' ? 'mm³' : 'mm²') + ' (' + pct(ch.rel) + ')');
+        }
+      });
+      ['obb_dims', 'principal_moments'].forEach(function (name) {
+        if ((m[name] || {}).exceeded) { bits.push((name === 'obb_dims' ? 'OBB 尺寸' : '主惯性矩') + '超差'); }
+      });
+      var s = part.surface || {};
+      if (s.exceeded) { bits.push('Hausdorff ' + fmt(s.hausdorff_mm, 4) + ' mm > 容差 ' + fmt(s.tolerance_mm, 4) + ' mm'); }
+      var pl = part.placement || {};
+      if (part.moved) { bits.push('位移 ' + fmt(pl.translation_mm, 3) + ' mm / 旋转 ' + fmt(pl.rotation_deg, 3) + '°'); }
+      if (part.renamed) { bits.push('重命名自 ' + part.base_path); }
+      if (part.changed && !(part.exceeded_metrics || []).length) { bits.push('在策略容差内'); }
+      return bits.length ? bits.join('；') : '—';
+    }
+    function flagText(part) {
+      var flags = [];
+      if (part.changed) flags.push('几何');
+      if (part.moved) flags.push('位移');
+      if (part.renamed) flags.push('重命名');
+      return flags.length ? flags.join(' + ') : '无';
+    }
+    function fillTables() {
+      var rows = [];
+      (REPORT.parts || []).forEach(function (p) {
+        if (p.status === 'unchanged') { return; }
+        rows.push({ kind: 'part', part: p, rank: (STATUS[p.status] || STATUS.unchanged).rank, id: p.id, key: String(p.id) });
+      });
+      (REPORT.added || []).forEach(function (it) {
+        rows.push({ kind: 'added', item: it, rank: STATUS.added.rank, id: it.path, key: String(it.path) });
+      });
+      (REPORT.removed || []).forEach(function (it) {
+        rows.push({ kind: 'removed', item: it, rank: STATUS.removed.rank, id: it.path, key: String(it.path) });
+      });
+      rows.sort(function (a, b) { return a.rank - b.rank || a.key.localeCompare(b.key); });
+      var body = $('partsBody');
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="8" class="empty">未检测到零件级几何 / 位置 / 名称变化</td></tr>';
+      } else {
+        body.innerHTML = rows.map(function (row) {
+          if (row.kind !== 'part') {
+            var it = row.item, st = STATUS[row.kind];
+            var verdict = it.gated ? '<span class="tag-bad">⛔ 门禁阻断</span>'
+              : (it.allowed ? '<span class="tag-ok">✅ 规则允许</span>' : '<span class="tag-warn">自动通过</span>');
+            var mv = (it.metrics || {}).volume;
+            var volText = mv != null ? (row.kind === 'added' ? '+' : '−') + fmt(Math.abs(Number(mv)), 4) + ' <span class="dim">mm³</span>' : '<span class="dim">—</span>';
+            var metricText = (it.topology && it.topology.closed != null) ? (it.topology.closed ? '闭合实体' : '开放壳') : '—';
+            return '<tr class="clickable" data-id="' + esc(it.path) + '">' +
+              '<td><span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(it.name || basename(it.path)) + '</b>' +
+              ' <span class="dim">' + st.label + '</span></td>' +
+              '<td class="mono">' + esc(it.path) + '</td>' +
+              '<td class="nowrap">' + verdict + '</td>' +
+              '<td class="nowrap"><span class="tag-ok">' + (row.kind === 'added' ? 'bom+' : 'bom-') + '</span></td>' +
+              '<td>' + (it.gated ? '<span class="tag-bad">BOM 变化</span>' : '<span class="dim">' + esc(metricText) + '</span>') + '</td>' +
+              '<td>' + esc(it.prototype || '—') + '</td>' +
+              '<td class="num"><span class="dim">—</span></td>' +
+              '<td class="num">' + volText + '</td>' +
+              '</tr>';
+          }
+          var p = row.part;
+          var st = STATUS[p.status] || STATUS.unchanged;
+          var m = p.metrics || {};
+          var volCh = (m.volume || {}).channels ? m.volume.channels[0] : null;
+          var s = p.surface || {};
+          var exceeded = (p.exceeded_metrics || []).map(function (x) { return '<span class="tag-bad">' + esc(x) + '</span>'; }).join(' ') || '<span class="dim">—</span>';
+          var haus = s.computed && !s.identical ? fmt(s.hausdorff_mm, 4) + ' <span class="dim">/ tol ' + fmt(s.tolerance_mm, 4) + '</span>' : '<span class="dim">—</span>';
+          var vol = volCh ? fmtSigned(volCh.delta, 4) + ' <span class="dim">(' + pct(volCh.rel) + ')</span>' : '<span class="dim">—</span>';
+          var nameCell = '<span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(p.name) + '</b>' +
+            (p.base_name && p.base_name !== p.name ? ' <span class="dim">← ' + esc(p.base_name) + '</span>' : '');
+          return '<tr class="clickable" data-id="' + esc(p.id) + '">' +
+            '<td>' + nameCell + '</td>' +
+            '<td class="mono">' + esc(p.head_path) + '</td>' +
+            '<td class="nowrap">' + esc(flagText(p)) + '</td>' +
+            '<td class="nowrap"><span class="tag-ok">' + esc(p.match_method) + '</span> <span class="dim">' + fmt(p.match_confidence, 2) + '</span></td>' +
+            '<td>' + exceeded + '</td>' +
+            '<td>' + esc(cellMetricText(p)) + '</td>' +
+            '<td class="num">' + haus + '</td>' +
+            '<td class="num">' + vol + '</td>' +
+            '</tr>';
+        }).join('');
+        Array.prototype.forEach.call(body.querySelectorAll('tr[data-id]'), function (tr) {
+          tr.addEventListener('click', function () {
+            var id = tr.getAttribute('data-id');
+            selectPart(state.selected === id ? null : id);
+          });
+        });
+      }
+
+      var added = REPORT.added || [], removed = REPORT.removed || [];
+      var bom = $('bomSection');
+      if (added.length || removed.length) {
+        var html = '<h2>BOM 变化</h2><div class="table-wrap"><table><thead><tr><th>类型</th><th>路径</th><th>零件</th><th>原型</th><th>体积 (mm³)</th><th>策略判定</th></tr></thead><tbody>';
+        [['新增', added], ['删除', removed]].forEach(function (pair) {
+          pair[1].forEach(function (it) {
+            var m = it.metrics || {};
+            var verdict = it.gated ? '<span class="tag-bad">⛔ 门禁阻断</span>' : (it.allowed ? '<span class="tag-ok">✅ 规则允许</span>' : '<span class="tag-warn">自动通过（门禁关闭）</span>');
+            html += '<tr><td>' + pair[0] + '</td><td class="mono">' + esc(it.path) + '</td><td>' + esc(it.name) + '</td><td class="mono dim">' + esc(it.prototype || '—') +
+              '</td><td class="num">' + (m.volume != null ? fmt(m.volume, 3) : '—') + '</td><td>' + verdict + '</td></tr>';
+          });
+        });
+        html += '</tbody></table></div>';
+        bom.innerHTML = html;
+      }
+    }
+
+    // ------------------------------------------------------------------ sidebar list
+    var entriesById = {};
+    VIEW.parts.forEach(function (e) { entriesById[e.id] = e; });
+    function fillPartList() {
+      var list = VIEW.parts.filter(function (e) {
+        // Keep the current selection visible so the active highlight never
+        // points at an entry that vanished from the list.
+        return !state.onlyChanged || e.status !== 'unchanged' || e.id === state.selected;
+      }).sort(function (a, b) {
+        var ra = (STATUS[a.status] || STATUS.unchanged).rank, rb = (STATUS[b.status] || STATUS.unchanged).rank;
+        return ra - rb || String(a.id).localeCompare(String(b.id));
+      });
+      $('partList').innerHTML = list.map(function (e) {
+        var st = STATUS[e.status] || STATUS.unchanged;
+        var meta = e.flags && e.status === 'changed' ? (e.path || '') : (e.path || '');
+        return '<button type="button" class="part-item" data-id="' + esc(e.id) + '">' +
+          '<span class="dot" style="background:' + st.hex + '"></span>' +
+          '<span class="text"><b>' + esc(e.name) + '</b><small>' + esc(meta) + '</small></span>' +
+          '<span class="badge">' + st.label + '</span></button>';
+      }).join('') || '<div class="empty">' +
+        (state.onlyChanged ? '没有变化零件；取消勾选「仅显示变化零件」查看全部' : '无可显示的零件') + '</div>';
+      Array.prototype.forEach.call($('partList').querySelectorAll('.part-item'), function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-id');
+          selectPart(state.selected === id ? null : id);
+        });
+      });
+    }
+    function markActive() {
+      Array.prototype.forEach.call($('partList').querySelectorAll('.part-item'), function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-id') === state.selected);
+      });
+      Array.prototype.forEach.call($('partsBody').querySelectorAll('tr[data-id]'), function (tr) {
+        tr.classList.toggle('active', tr.getAttribute('data-id') === state.selected);
+      });
+    }
+    function selectPart(id) {
+      state.selected = id;
+      markActive();
+      updateScene();
+      fitCurrent();
+    }
+
+    // ------------------------------------------------------------------ 3D
+    var THREE_OK = typeof THREE !== 'undefined';
+    var renderer, scene, camera, root;
+    var records = [];   // { entry, role, mesh, material, dist, scale, tolFrac, maxd, tol }
+    var renderPending = false;
+    var orbit = { target: null, radius: 180, theta: 0.85, phi: 1.12 };
+
+    function requestRender() {
+      if (!renderer || renderPending) { return; }
+      renderPending = true;
+      window.requestAnimationFrame(function () {
+        renderPending = false;
+        renderer.render(scene, camera);
+      });
+    }
+    function applyCamera() {
+      var sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi);
+      camera.position.set(
+        orbit.target.x + orbit.radius * sp * Math.sin(orbit.theta),
+        orbit.target.y + orbit.radius * cp,
+        orbit.target.z + orbit.radius * sp * Math.cos(orbit.theta)
+      );
+      camera.near = Math.max(orbit.radius / 500, 0.01);
+      camera.far = Math.max(orbit.radius * 30, 2000);
+      camera.lookAt(orbit.target);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+    }
+    function matrixFromArray(arr) {
+      var m = new THREE.Matrix4();
+      if (!arr || arr.length !== 16) { return new THREE.Matrix4(); }
+      m.set(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6], arr[7], arr[8], arr[9], arr[10], arr[11], arr[12], arr[13], arr[14], arr[15]);
+      return m;
+    }
+    function makeRecord(entry, role, meshKey) {
+      var mp = VIEW.meshes[meshKey];
+      if (!mp || !mp.positions || !mp.positions.length) { return; }
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(mp.positions, 3));
+      if (mp.indices && mp.indices.length) { geo.setIndex(mp.indices); }
+      var n = mp.positions.length / 3;
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      geo.computeVertexNormals();
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      var mat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.62, metalness: 0.08, side: THREE.DoubleSide, flatShading: true
+      });
+      var mesh = new THREE.Mesh(geo, mat);
+      var arr = role === 'base' ? (entry.world_base || entry.world_head) : entry.world_head;
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(matrixFromArray(arr));
+      mesh.matrixWorldNeedsUpdate = true;
+      root.add(mesh);
+      var tol = Number(entry.tol || 0), maxd = Number(entry.maxd || 0);
+      var scale = Math.max(maxd, tol * 1.5, 1e-9);
+      records.push({
+        entry: entry, role: role, mesh: mesh, material: mat,
+        dist: Array.isArray(mp.distances) ? mp.distances : null,
+        tol: tol, maxd: maxd, scale: scale,
+        tolFrac: Math.max(0, Math.min(0.95, tol / scale))
+      });
+    }
+    function buildScene() {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      var host = $('viewport');
+      host.insertBefore(renderer.domElement, host.firstChild);
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a101c);
+      camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100000);
+      orbit.target = new THREE.Vector3(0, 0, 0);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x24324a, 1.0));
+      var d1 = new THREE.DirectionalLight(0xffffff, 0.95); d1.position.set(1, 1.5, 1.25); scene.add(d1);
+      var d2 = new THREE.DirectionalLight(0x93c5fd, 0.35); d2.position.set(-1.2, -0.7, -0.9); scene.add(d2);
+      root = new THREE.Group();
+      scene.add(root);
+      VIEW.parts.forEach(function (entry) {
+        if (entry.geo_head) { makeRecord(entry, 'head', entry.geo_head); }
+        if (entry.geo_base) { makeRecord(entry, 'base', entry.geo_base); }
+      });
+      bindPointer();
+      var ro = new ResizeObserver(function () { resizeRenderer(); });
+      ro.observe(host);
+      resizeRenderer();
+      updateScene();
+      fitCurrent();
+    }
+    function resizeRenderer() {
+      var host = $('viewport');
+      var w = host.clientWidth, h = host.clientHeight;
+      if (!w || !h) { return; }
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      requestRender();
+    }
+    function roleVisible(rec) {
+      var e = rec.entry;
+      if (e.status === 'removed') {
+        // A deleted part only exists in the base model: hidden in head-only
+        // mode, shown (as the deleted geometry) in base and overlay modes.
+        return rec.role === 'base' && state.overlayMode !== 'head';
+      }
+      if (rec.role === 'base') {
+        if (e.status === 'changed' || e.status === 'moved' || e.status === 'renamed') {
+          return state.overlayMode === 'overlay' || state.overlayMode === 'base';
+        }
+        return state.overlayMode === 'base';
+      }
+      return state.overlayMode !== 'base';
+    }
+    function recVisible(rec) {
+      var e = rec.entry;
+      if (state.selected) { return e.id === state.selected && roleVisible(rec); }
+      if (state.onlyChanged && e.status === 'unchanged') { return false; }
+      return roleVisible(rec);
+    }
+    function heatRgb(t, tolFrac) {
+      var g = [34, 197, 94], y = [234, 179, 8], r = [239, 68, 68];
+      var a, b, f;
+      if (t <= tolFrac) { a = g; b = y; f = tolFrac > 1e-9 ? t / tolFrac : 1; }
+      else { a = y; b = r; f = (t - tolFrac) / Math.max(1 - tolFrac, 1e-9); }
+      f = Math.max(0, Math.min(1, f));
+      return [(a[0] + (b[0] - a[0]) * f) / 255, (a[1] + (b[1] - a[1]) * f) / 255, (a[2] + (b[2] - a[2]) * f) / 255];
+    }
+    function statusRgb(hex) {
+      var c = new THREE.Color(hex);
+      return [c.r, c.g, c.b];
+    }
+    function updateScene() {
+      if (!renderer) { updateHudOnly(); return; }
+      records.forEach(function (rec) {
+        var e = rec.entry;
+        rec.mesh.visible = recVisible(rec);
+        var overlayBase = (rec.role === 'base' && state.overlayMode === 'overlay' &&
+          (e.status === 'changed' || e.status === 'moved' || e.status === 'renamed'));
+        var heatOn = state.heat && rec.dist && rec.dist.length && !overlayBase && e.status === 'changed';
+        var colorAttr = rec.mesh.geometry.getAttribute('color');
+        var arr = colorAttr.array;
+        if (overlayBase) {
+          var slate = statusRgb('#64748b');
+          for (var i = 0; i < arr.length; i += 3) { arr[i] = slate[0]; arr[i + 1] = slate[1]; arr[i + 2] = slate[2]; }
+          rec.material.transparent = true; rec.material.opacity = 0.2; rec.material.depthWrite = false;
+        } else if (heatOn) {
+          for (var j = 0, vi = 0; vi < rec.dist.length; vi++, j += 3) {
+            var t = Math.min(1, Math.max(0, rec.dist[vi] / rec.scale));
+            var rgb = heatRgb(t, rec.tolFrac);
+            arr[j] = rgb[0]; arr[j + 1] = rgb[1]; arr[j + 2] = rgb[2];
+          }
+          rec.material.transparent = false; rec.material.opacity = 1; rec.material.depthWrite = true;
+        } else {
+          var hex = e.status === 'changed' ? (rec.role === 'base' ? 0x64748b : 0xf59e0b) : (STATUS[e.status] ? STATUS[e.status].three : 0x94a3b8);
+          var c = statusRgb(hex);
+          for (var k = 0; k < arr.length; k += 3) { arr[k] = c[0]; arr[k + 1] = c[1]; arr[k + 2] = c[2]; }
+          rec.material.transparent = false; rec.material.opacity = 1; rec.material.depthWrite = true;
+        }
+        rec.material.needsUpdate = true;
+        colorAttr.needsUpdate = true;
+      });
+      updateHudOnly();
+      requestRender();
+    }
+    function updateHudOnly() {
+      var vis = records.filter(function (r) { return r.mesh.visible; });
+      var hud = $('hudTop');
+      var e = state.selected ? entriesById[state.selected] : null;
+      if (e) {
+        var st = STATUS[e.status] || STATUS.unchanged;
+        var extra = '';
+        if (e.surface && e.surface.computed && !e.surface.identical) {
+          extra += ' · Hausdorff <b>' + fmt(e.surface.hausdorff_mm, 4) + '</b> mm (容差 ' + fmt(e.surface.tolerance_mm, 4) + ' mm)';
+        }
+        if (e.match_method) { extra += ' · 匹配 ' + esc(e.match_method); }
+        var bad = (e.exceeded_metrics || []).length ? ' · <span class="warn">超标: ' + esc(e.exceeded_metrics.join(', ')) + '</span>' : '';
+        hud.innerHTML = '<span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(e.name) + '</b> · ' + st.label +
+          ' · <code>' + esc(e.path || e.id) + '</code>' + extra + bad;
+        $('legMin').textContent = '0';
+        $('legMid').textContent = fmt(e.tol, 4) + ' mm';
+        $('legMax').textContent = fmt(Math.max(e.maxd, 1e-9), 4) + ' mm';
+        // textContent sets raw text: do NOT esc() here — entities are not decoded by textContent, so esc() would render literal &amp; / &lt; for special-character part names (double-escape, cosmetic only; textContent itself is XSS-safe).
+        $('legCap').textContent = '当前零件 ' + e.name + '：顶点颜色按本零件容差（黄）与最大顶点偏差（红）归一；仅变更零件着色。';
+      } else {
+        var hint = !records.length ? '（报告不含可渲染的几何）'
+          : (vis.length ? '' : '（当前筛选下没有可见零件，请取消「仅显示变化零件」）');
+        hud.innerHTML = '装配体总览 · 可见零件 <b>' + vis.length + '</b> / ' + records.length + ' 个网格 ' + (hint ? '<span class="warn">' + hint + '</span>' : '');
+        $('legMin').textContent = '0';
+        $('legMid').textContent = '容差';
+        $('legMax').textContent = '最大偏差';
+        $('legCap').textContent = '顶点颜色 = 该顶点到对侧三角网格表面的精确距离；按零件各自容差（黄）与最大偏差（红）归一。';
+      }
+    }
+    function fitRecords(recs) {
+      var box = new THREE.Box3();
+      var any = false;
+      recs.forEach(function (rec) {
+        rec.mesh.updateMatrixWorld(true);
+        if (rec.mesh.geometry.boundingBox) {
+          var b = rec.mesh.geometry.boundingBox.clone().applyMatrix4(rec.mesh.matrixWorld);
+          box.expandByPoint(b.min); box.expandByPoint(b.max); any = true;
+        }
+      });
+      if (!any) { return false; }
+      var c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+      orbit.target.copy(c);
+      orbit.radius = Math.max(size.length() * 1.15, 1.0) / (2 * Math.tan((camera.fov * Math.PI / 180) / 2)) * 1.5;
+      return true;
+    }
+    function fitCurrent() {
+      if (!renderer) { return; }
+      var vis = records.filter(function (r) { return recVisible(r); });
+      var ok = vis.length ? fitRecords(vis) : fitRecords(records);
+      if (!ok) { orbit.target.set(0, 0, 0); orbit.radius = 180; }
+      applyCamera();
+      updateHudOnly();
+      requestRender();
+    }
+    function bindPointer() {
+      var dom = renderer.domElement;
+      var dragging = false, mode = 'rotate', px = 0, py = 0;
+      dom.addEventListener('pointerdown', function (ev) {
+        dragging = true; mode = (ev.button === 2 || ev.shiftKey) ? 'pan' : 'rotate';
+        px = ev.clientX; py = ev.clientY;
+        try { dom.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+      });
+      dom.addEventListener('pointermove', function (ev) {
+        if (!dragging) { return; }
+        var dx = ev.clientX - px, dy = ev.clientY - py; px = ev.clientX; py = ev.clientY;
+        if (mode === 'rotate') {
+          orbit.theta -= dx * 0.0075;
+          orbit.phi = Math.min(Math.PI - 0.02, Math.max(0.02, orbit.phi - dy * 0.0075));
+        } else {
+          camera.updateMatrixWorld(true);
+          var right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+          var up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+          var k = orbit.radius * 0.0014;
+          orbit.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+        }
+        applyCamera(); requestRender();
+      });
+      function endDrag(ev) {
+        dragging = false;
+        try { dom.releasePointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+      }
+      dom.addEventListener('pointerup', endDrag);
+      dom.addEventListener('pointercancel', endDrag);
+      dom.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+      dom.addEventListener('wheel', function (ev) {
+        ev.preventDefault();
+        var f = Math.exp(ev.deltaY * 0.0012);
+        orbit.radius = Math.min(1e6, Math.max(0.01, orbit.radius * f));
+        applyCamera(); requestRender();
+      }, { passive: false });
+      dom.addEventListener('dblclick', function () { fitCurrent(); });
+    }
+    function initViewer() {
+      if (!THREE_OK) { showFallback('未内嵌 Three.js，无法显示 3D 视图；请查看下方表格与 report.json。'); return; }
+      try {
+        buildScene();
+      } catch (err) {
+        showFallback('3D 视图初始化失败（' + (err && err.message ? err.message : err) + '）。下方表格仍可阅读。');
+      }
+    }
+    function showFallback(msg) {
+      var fb = $('viewerFallback');
+      fb.classList.remove('hidden');
+      fb.textContent = msg;
+      $('hudTop').textContent = '3D 视图不可用';
+    }
+
+    // ------------------------------------------------------------------ UI wiring
+    function wireUi() {
+      $('onlyChanged').checked = state.onlyChanged;
+      $('onlyChanged').addEventListener('change', function (ev) {
+        state.onlyChanged = ev.target.checked;
+        fillPartList();
+        markActive();
+        updateScene(); fitCurrent();
+      });
+      $('heatToggle').addEventListener('change', function (ev) { state.heat = ev.target.checked; updateScene(); });
+      $('overlayMode').addEventListener('change', function (ev) { state.overlayMode = ev.target.value; updateScene(); });
+      $('showAllBtn').addEventListener('click', function () {
+        state.selected = null; markActive(); updateScene(); fitCurrent();
+      });
+    }
+
+    // Test / automation hook: read-only view of the viewer state plus a
+    // synchronous WebGL snapshot. Not used by the page itself.
+    window.__stepdiffViewer = {
+      hasDifferences: HAS_DIFFERENCES,
+      state: state,
+      report: REPORT,
+      view: VIEW,
+      ready: function () { return !!renderer && THREE_OK; },
+      fallback: function () {
+        var fb = $('viewerFallback');
+        return { hidden: fb.classList.contains('hidden'), text: fb.textContent };
+      },
+      webgl: function () {
+        if (!renderer) { return null; }
+        var gl = renderer.getContext();
+        if (!gl) { return null; }
+        return {
+          version: gl.getParameter(gl.VERSION),
+          maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+          contextLost: gl.isContextLost ? gl.isContextLost() : null
+        };
+      },
+      records: function () {
+        return records.map(function (rec) {
+          var color = rec.mesh.geometry.getAttribute('color');
+          var chanMin = [Infinity, Infinity, Infinity];
+          var chanMax = [-Infinity, -Infinity, -Infinity];
+          for (var i = 0; i + 2 < color.array.length; i += 3) {
+            for (var c = 0; c < 3; c++) {
+              var v = color.array[i + c];
+              if (v < chanMin[c]) { chanMin[c] = v; }
+              if (v > chanMax[c]) { chanMax[c] = v; }
+            }
+          }
+          var spread = 0;
+          for (var c2 = 0; c2 < 3; c2++) {
+            spread = Math.max(spread, chanMax[c2] - chanMin[c2]);
+          }
+          return {
+            id: rec.entry.id, role: rec.role, status: rec.entry.status,
+            visible: rec.mesh.visible, transparent: !!rec.material.transparent,
+            opacity: rec.material.opacity, vertexCount: color.count,
+            firstColor: [color.array[0], color.array[1], color.array[2]],
+            colorSpread: color.array.length ? spread : 0
+          };
+        });
+      },
+      orbit: function () {
+        return { radius: orbit.radius, theta: orbit.theta, phi: orbit.phi,
+          target: [orbit.target.x, orbit.target.y, orbit.target.z] };
+      },
+      snapshot: function () {
+        if (!renderer || !scene || !camera) { return { ok: false, reason: 'no-renderer' }; }
+        renderer.render(scene, camera);
+        var gl = renderer.getContext();
+        var w = renderer.domElement.width, h = renderer.domElement.height;
+        var pixels = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        var nonBg = 0, minX = w, maxX = -1, minY = h, maxY = -1;
+        var sum = [0, 0, 0];
+        var bg = [10, 16, 28];  // scene.background 0x0a101c
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            var i = (y * w + x) * 4;
+            var delta = Math.abs(pixels[i] - bg[0]) + Math.abs(pixels[i + 1] - bg[1]) +
+              Math.abs(pixels[i + 2] - bg[2]);
+            if (delta > 24) {
+              nonBg++;
+              if (x < minX) { minX = x; }
+              if (x > maxX) { maxX = x; }
+              if (y < minY) { minY = y; }
+              if (y > maxY) { maxY = y; }
+              sum[0] += pixels[i]; sum[1] += pixels[i + 1]; sum[2] += pixels[i + 2];
+            }
+          }
+        }
+        return {
+          ok: true, width: w, height: h, nonBackgroundPixels: nonBg,
+          coverage: w * h ? nonBg / (w * h) : 0,
+          bounds: nonBg ? [minX, minY, maxX, maxY] : null,
+          meanColor: nonBg ? [sum[0] / nonBg, sum[1] / nonBg, sum[2] / nonBg] : null,
+          contextLost: gl.isContextLost ? gl.isContextLost() : false
+        };
+      }
+    };
+
+    fillOverview();
+    fillTables();
+    fillPartList();
+    wireUi();
+    initViewer();
+  })();
+  </script>
+</body>
+</html>

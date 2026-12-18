@@ -1,0 +1,15 @@
+fixture dir: C:\Users\1\AppData\Local\Temp\stepdiff-bench-ib06mu3s
+generated 3 STEP files in 0.46s (0.52 MB each)
+
+=== identical re-export ===
+instances base=200 head=200 prototypes base=20 head=20
+ingest base 0.44s + head 0.47s, compare 0.05s, total 0.96s  (spec budget 5.00s)
+status=pass counts={"base_instances":200,"head_instances":200,"ignored_base":0,"ignored_head":0,"matched":200,"l1_matches":200,"l2_matches":0,"l3_matches":0,"unchanged":200,"changed":0,"moved":0,"renamed":0,"added":0,"removed":0} gate_failed=0
+engine timing_ms={"alignment": 0.559, "parts": 44.698, "total": 45.257}
+
+=== one prototype changed (10 instances) ===
+instances base=200 head=200 prototypes base=20 head=20
+ingest base 0.37s + head 0.43s, compare 0.58s, total 1.39s  (spec budget 5.00s)
+status=fail counts={"base_instances":200,"head_instances":200,"ignored_base":0,"ignored_head":0,"matched":200,"l1_matches":200,"l2_matches":0,"l3_matches":0,"unchanged":190,"changed":10,"moved":10,"renamed":0,"added":0,"removed":0} gate_failed=10
+engine timing_ms={"alignment": 0.504, "parts": 576.659, "total": 577.163}
+first gate reason: surface distance on Bracket (TopAsm/Module_00/Bracket#1): Hausdorff 4.5909 mm > tolerance 0.0806 mm (base→head 4.5909, head→base 3.9657)

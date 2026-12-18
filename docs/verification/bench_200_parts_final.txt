@@ -1,0 +1,20 @@
+# docs-qa 运行记录：benchmarks/bench_200_parts.py（最终代码，2026-12-17）
+# 命令：C:\Python314\python.exe benchmarks\bench_200_parts.py（工作目录 = 项目根）
+# 环境：Windows，Python 3.14.3，cadquery-ocp 8.0.1.1，numpy 2.5.0，scipy 1.18.1；wall≈6.34s（含导入 OC P 与生成夹具）
+# 说明：夹具在临时目录生成；脚本自身以 /usr/bin/time 无关方式计时（time.perf_counter）；数字随机器负载波动。
+fixture dir: C:\Users\1\AppData\Local\Temp\stepdiff-bench-c7psarw6
+generated 3 STEP files in 0.57s (0.52 MB each)
+
+=== identical re-export ===
+instances base=200 head=200 prototypes base=20 head=20
+ingest base 0.61s + head 0.54s, compare 0.12s, total 1.27s  (spec budget 5.00s)
+status=pass counts={"base_instances":200,"head_instances":200,"ignored_base":0,"ignored_head":0,"matched":200,"l1_matches":200,"l2_matches":0,"l3_matches":0,"unchanged":200,"changed":0,"moved":0,"renamed":0,"added":0,"removed":0} gate_failed=0
+engine timing_ms={"alignment": 15.919, "parts": 97.407, "total": 113.326}
+
+=== one prototype changed (10 instances) ===
+instances base=200 head=200 prototypes base=20 head=20
+ingest base 0.51s + head 0.61s, compare 1.02s, total 2.13s  (spec budget 5.00s)
+status=fail counts={"base_instances":200,"head_instances":200,"ignored_base":0,"ignored_head":0,"matched":200,"l1_matches":200,"l2_matches":0,"l3_matches":0,"unchanged":190,"changed":10,"moved":10,"renamed":0,"added":0,"removed":0} gate_failed=10
+engine timing_ms={"alignment": 12.693, "parts": 995.397, "total": 1008.091}
+first gate reason: surface distance on Bracket (TopAsm/Module_00/Bracket#1): Hausdorff 4.6417 mm > tolerance 0.0806 mm (base→head 3.9324, head→base 4.6417)
+

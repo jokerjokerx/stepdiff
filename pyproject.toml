@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stepdiff"
+version = "0.1.0"
+description = "Headless STEP assembly semantic and geometric diff engine for CAD CI gates"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "STEP-Diff contributors" }]
+keywords = ["cad", "step", "diff", "ci", "ocp", "opencascade"]
+dependencies = [
+    "cadquery-ocp>=8.0",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "typer>=0.12",
+    "rich>=13.7",
+]
+
+[project.urls]
+Homepage = "https://github.com/jokerjokerx/stepdiff"
+Repository = "https://github.com/jokerjokerx/stepdiff"
+Issues = "https://github.com/jokerjokerx/stepdiff/issues"
+Changelog = "https://github.com/jokerjokerx/stepdiff/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
+[project.scripts]
+stepdiff = "stepdiff.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"stepdiff.reporters" = ["assets/*.js", "assets/*.html"]
+"stepdiff" = ["assets/*.toml", "assets/*.yml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

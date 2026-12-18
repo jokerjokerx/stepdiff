@@ -1,0 +1,59 @@
+# STEP-Diff gate policy (schema version 1)
+# Most values below are the built-in defaults; the one intentional demo
+# exception is allow_added = ["Sensor$"] (built-in default is []).
+# Delete any other key to keep its built-in default.
+
+[general]
+# Regexes (re.search) matched against part path or name.  Matching parts are
+# reported but excluded from every gate rule.
+ignore_patterns = []
+
+[gate]
+volume = true             # fail when volume drift exceeds [tolerances.volume]
+surface_area = false      # fail when surface-area drift exceeds [tolerances.surface_area]
+topology = true           # fail when B-Rep face/edge/shell/solid/vertex counts change
+hausdorff = true          # fail when L3 bidirectional Hausdorff distance exceeds [surface]
+added = true              # fail on added BOM parts
+removed = true            # fail on removed BOM parts
+placement = false         # fail when a part was moved/rotated
+renamed = false           # fail when a part changed name or assembly path
+# BOM add/remove allowances: regexes matched against part path or name.
+allow_added = ["Sensor$"]
+allow_removed = []
+
+[tolerances.volume]       # mm^3
+abs = 0.05
+rel = 0.001               # 0.1 %
+
+[tolerances.surface_area] # mm^2
+abs = 0.1
+rel = 0.001
+
+[tolerances.centroid]     # mm (reported; local-frame reference only)
+abs = 0.05
+rel = 0.001
+
+[tolerances.obb]          # mm, applies to each sorted OBB extent
+abs = 0.05
+rel = 0.001
+
+[tolerances.principal_moments]  # mm^5
+abs = 0.0
+rel = 0.001
+
+[surface]
+max_hausdorff = 0.05      # mm, absolute branch
+rel = 0.001               # relative branch against characteristic size
+deflection = 0.02         # mm, linear tessellation deflection
+angular_deflection = 0.25 # rad
+sample_points = 2500      # area-weighted query points per direction (+ mesh vertices)
+heatmap_vertices = 5000   # cap on per-direction heatmap vertices embedded in HTML
+
+[placement]
+translation_mm = 0.01
+rotation_deg = 0.01
+
+[matching]
+fingerprint_rel = 0.01    # L2 rigid-invariant fingerprint tolerance (1 %)
+fingerprint_abs = 1e-6    # extra absolute slack on relative comparisons
+iou_min = 0.20            # L3 OBB IoU fallback minimum

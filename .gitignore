@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# STEP-Diff local outputs / scratch
+stepdiff-out/
+report.json
+pr_comment.md
+diff_3d.html
+
+# The checked-in demo deliverables are tracked even though reports are ignored globally.
+!examples/demo/report.json
+!examples/demo/pr_comment.md
+!examples/demo/diff_3d.html
+
+# OS / editors
+.DS_Store
+Thumbs.db

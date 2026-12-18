@@ -1,0 +1,18 @@
+
+✗ STEP-Diff 门禁未通过 · FAIL  base.step → head.step
+  匹配 4 · 未变化 1 · 变更 1 · 位移 1 · 重命名 1 · 新增 1 · 删除 0 · 忽略 0
+  耗时 1055.5 ms（对齐 1.2 ms / 零件 1054.2 ms）
+零件     路径                    变化    匹配  超标指标                        
+Pin      Gearbox/Pin             重命名  L2    —                               
+Bracket  Gearbox/SubAsm/Bracket  几何    L1    obb_dims, principal_moments,    
+                                               hausdorff                       
+Cover    Gearbox/SubAsm/Cover    位移    L1    —                               
+  新增：Gearbox/Sensor  [允许]
+
+门禁未通过原因（1 项）：
+  ✗ surface distance on Bracket (Gearbox/SubAsm/Bracket): Hausdorff 2.9674 mm > tolerance 0.0604 mm (base→head 2.9674, head→base 2.9557)
+
+  ✓ JSON: examples\demo\report.json (25,442 bytes)
+  ✓ Markdown: examples\demo\pr_comment.md (2,955 bytes)
+  ✓ HTML: examples\demo\diff_3d.html (697,787 bytes)
+  总耗时 1.244 s
