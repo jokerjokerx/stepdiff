@@ -1,0 +1,5 @@
+﻿change_types,base_name,head_name,base_path,head_path,gate_failed,exceeded_metrics,gate_reason
+renamed,Bolt,Pin,Gearbox/Bolt,Gearbox/Pin,false,,
+changed,Bracket,Bracket,Gearbox/SubAsm/Bracket,Gearbox/SubAsm/Bracket,true,obb_dims|principal_moments|hausdorff,"surface distance on Bracket (Gearbox/SubAsm/Bracket): Hausdorff 2.9674 mm > tolerance 0.0604 mm (base→head 2.9674, head→base 2.9557)"
+moved,Cover,Cover,Gearbox/SubAsm/Cover,Gearbox/SubAsm/Cover,false,,
+added,,Sensor,,Gearbox/Sensor,false,,

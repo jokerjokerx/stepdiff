@@ -60,7 +60,8 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | 命令 | 说明 |
 | --- | --- |
 | `stepdiff --version` / `stepdiff version` | 打印 `stepdiff 0.1.0`。 |
-| `stepdiff compare BASE HEAD [OPTIONS]` | 比较两个 STEP；唯一会写报告的命令。 |
+| `stepdiff compare BASE HEAD [OPTIONS]` | 比较两个 STEP，生成新的比较报告。 |
+| `stepdiff export-csv REPORT.json -o changes.csv [--only-gated]` | 把已有 JSON 转成逐实例的变更 CSV，不重新跑 CAD。 |
 | `stepdiff init [DIR] [--force/-f] [--workflow/--no-workflow]` | 在 `DIR`（默认当前目录，必须已存在）写入默认 `.stepdiff.toml`，并默认写入 `.github/workflows/stepdiff.yml`。已存在的文件跳过并提示；`--force` 覆盖；`--no-workflow` 不写工作流。可用 `--workflow` 显式要求（默认即为开启）。 |
 | `stepdiff validate [POLICY]` | 校验指定策略；省略 `POLICY` 时校验内置默认策略。只校验，不比较。 |
 | `python -m stepdiff.reporters.empty_baseline {added,removed} STEP [OPTIONS]` | 与空模型做单边比较（新增或删除文件）。 |
@@ -83,6 +84,21 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | `3` | 输入错误（缺少文件、空文件、无法解析）、策略非法、写入报告失败，或其他未预期操作错误。 |
 
 `empty_baseline` 支持 `--policy/-p`、`--json`、`--md`、`--html`、`--quiet`，**没有** `--allow-fail`；退出码同样为 0 / 2 / 3。成功路径中，`compare` 会把 STEP 读取包在静默上下文中（只屏蔽 OCP 信息级日志，警告仍可见）；`--quiet` 实测对有效输入产生的 stdout/stderr 为空（由 `tests/test_ingest_perf.py::test_cli_compare_quiet_stdout_is_clean` 断言）。
+
+### 在 Excel 复核 CI 变更（不用原 STEP 文件）
+
+下载 CI 的 `report.json` 后即可导出。以本仓库的演示为例：
+
+```sh
+python -m stepdiff export-csv examples/demo/report.json -o out/changes.csv
+python -m stepdiff export-csv examples/demo/report.json -o out/blockers.csv --only-gated
+```
+
+第一份是 **4 行变更**（改形、移动、改名、新增各一行），第二份只剩 **1 行**：`Gearbox/SubAsm/Bracket` 的表面偏差触发了门禁。[下载示例 CSV](examples/demo/changes.csv)。没有变更时输出只有表头。
+
+- 一行对应一个装配实例，不合并数量。可按 `change_types` 筛选；同一实例既改形又移动会标为 `changed|moved`。用 `base_path`、`head_path` 定位旧件和新件。只有检查失败、未确认几何变更时标为 `gate_only`，不会漏掉阻断项。
+- `gate_failed` 是**本行**是否触发门禁，不是整个报告的结论。导出成功一律退出 0，不重新判定门禁；`compare` 的 0/2/3 约定不变。输入非法或目标已存在时导出返回 3，不覆盖旧文件。
+- CSV 使用带 BOM 的 UTF-8，含逗号、引号和换行的名称按标准 CSV 转义。可能被表格软件当成公式的文本会加前导单引号；需要原始值时以 JSON 为准。
 
 ## 输入、装配展开与三级对齐
 

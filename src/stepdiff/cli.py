@@ -136,6 +136,24 @@ def compare(
     raise typer.Exit(code=EXIT_GATE_FAILED if failed else EXIT_OK)
 
 
+@app.command("export-csv")
+def export_csv(
+    report: Path = typer.Argument(..., help="已有的 STEP-Diff report.json；无需原始 STEP 文件。"),
+    out: Path = typer.Option(..., "--out", "-o", help="新 CSV 文件（不会覆盖已有文件）。"),
+    only_gated: bool = typer.Option(False, "--only-gated", help="只导出触发门禁的实例。"),
+) -> None:
+    """将离线 JSON 报告导出为可在 Excel 筛选的变更清单，不重新比较。"""
+    from .change_csv import export_changes
+
+    try:
+        count = export_changes(report, out, only_gated)
+    except FileExistsError as exc:
+        raise _abort(f"目标已存在：{out}；请指定新文件。") from exc
+    except (OSError, ValueError) as exc:
+        raise _abort(f"无法导出变更清单：{exc}") from exc
+    _console.print(f"已导出 {count} 行：{escape(str(out))}")
+
+
 @app.command()
 def init(
     directory: Path = typer.Argument(Path("."), help="写入策略与工作流的仓库根目录。"),
