@@ -1,9 +1,12 @@
 name: Publish STEP-Diff v0.2.0 once
 
 # Main must advance directly from the tested source, with the explicit merge marker.
-# This workflow does not accept PR, dispatch, tag-push, or reusable-workflow events.
+# The owner PR runs the same read-only build; publish never runs for a PR.
 on:
   push:
+    branches: [main]
+    paths: [.github/workflows/release-v0.2.0-once.yml]
+  pull_request:
     branches: [main]
     paths: [.github/workflows/release-v0.2.0-once.yml]
 
@@ -16,11 +19,16 @@ concurrency:
 jobs:
   build:
     if: >-
-      github.event_name == 'push' && github.repository == 'jokerjokerx/stepdiff' &&
+      github.repository == 'jokerjokerx/stepdiff' &&
       github.event.repository.id == 1501864513 && github.event.repository.owner.id == 197356570 &&
+      github.actor == 'jokerjokerx' && github.triggering_actor == 'jokerjokerx' &&
+      github.event.sender.login == 'jokerjokerx' && github.event.sender.id == 197356570 &&
+      ((github.event_name == 'push' &&
       github.ref == 'refs/heads/main' && !github.event.forced && !github.event.deleted &&
       github.event.before == '9d2d23b8164cc7ae87872e68edee356becf99fa4' &&
-      contains(github.event.head_commit.message, '[stepdiff-release-v0.2.0]')
+      startsWith(github.event.head_commit.message, '[stepdiff-release-v0.2.0] ')) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == 1501864513 &&
+      github.event.pull_request.head.ref == 'release/publish-v020-once'))
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -84,6 +92,15 @@ jobs:
 
   publish:
     needs: build
+    if: >-
+      github.repository == 'jokerjokerx/stepdiff' &&
+      github.event.repository.id == 1501864513 && github.event.repository.owner.id == 197356570 &&
+      github.actor == 'jokerjokerx' && github.triggering_actor == 'jokerjokerx' &&
+      github.event.sender.login == 'jokerjokerx' && github.event.sender.id == 197356570 &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && !github.event.forced && !github.event.deleted &&
+      github.event.before == '9d2d23b8164cc7ae87872e68edee356becf99fa4' &&
+      startsWith(github.event.head_commit.message, '[stepdiff-release-v0.2.0] ')
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -116,6 +133,8 @@ jobs:
           MARKER = "[stepdiff-release-v0.2.0]"
           BASE = f"https://api.github.com/repos/{REPO}"
           RELEASE, PUBLIC = f"{BASE}/releases/{RELEASE_ID}", f"{BASE}/releases/tags/{TAG}"
+          CREATE_REF = BASE + "/git/refs"
+          ACTOR = "jokerjokerx"
           REF = f"{BASE}/git/ref/tags/{TAG}"
           UPLOAD = f"https://uploads.github.com/repos/{REPO}/releases/{RELEASE_ID}/assets"
           HTML = f"https://github.com/{REPO}/releases/tag/"
@@ -142,8 +161,9 @@ jobs:
               opener = urllib.request.build_opener(NoRedirect())
 
               def request(method, url, *, body=None, content_type=None, missing=False):
-                  require(url.startswith(BASE + "/") or (method == "POST" and url.startswith(UPLOAD + "?name=")),
-                          "Unexpected REST destination")
+                  require((method == "GET" and url.startswith(BASE + "/")) or
+                          (method == "POST" and (url == CREATE_REF or url.startswith(UPLOAD + "?name="))) or
+                          (method == "PATCH" and url == RELEASE), "Unexpected REST method or destination")
                   headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                              "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "stepdiff-one-shot-release"}
                   if content_type is not None:
@@ -164,8 +184,11 @@ jobs:
               require(env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REPOSITORY"] == REPO and
                       env["GITHUB_REF"] == "refs/heads/main" and event["ref"] == env["GITHUB_REF"] and
                       repo["full_name"] == REPO and repo["id"] == REPO_ID and repo["owner"]["id"] == OWNER_ID and
+                      env["GITHUB_ACTOR"] == env["GITHUB_TRIGGERING_ACTOR"] == ACTOR and
+                      event["sender"]["id"] == OWNER_ID and event["sender"]["login"] == ACTOR and
                       not repo["private"] and event["before"] == SOURCE and event["after"] == env["GITHUB_SHA"] and
-                      not event["deleted"] and not event["forced"] and MARKER in event["head_commit"]["message"],
+                      not event["deleted"] and not event["forced"] and
+                      event["head_commit"]["message"].partition("\n")[0].startswith(MARKER + " "),
                       "Not the authorized one-time main push")
 
 
@@ -193,19 +216,21 @@ jobs:
                       record["draft"] is draft and not record["prerelease"] and
                       record["html_url"] == HTML + ("untagged-151dd61f28619e776db9" if draft else TAG),
                       "Exact release identity, owner, target, tag or state did not match")
+              require(isinstance(record["body"], str) and bool(record["body"].strip()), "Release body must not be empty")
+              return record["body"]
 
 
           def tag(request, required):
               ref = request("GET", REF, missing=True)
               if ref is None and not required:
-                  return
+                  return False
               require(ref is not None and ref["ref"] == "refs/tags/" + TAG, "Missing or wrong Git tag")
               obj = ref["object"]
               for _ in range(5):
                   require(re.fullmatch(r"[0-9a-f]{40}", obj["sha"]), "Invalid Git object ID")
                   if obj["type"] == "commit":
                       require(obj["sha"] == SOURCE, "Tag points to a different commit")
-                      return
+                      return True
                   require(obj["type"] == "tag", "Unexpected Git object type")
                   annotated = request("GET", BASE + "/git/tags/" + obj["sha"])
                   require(annotated["sha"] == obj["sha"], "Annotated tag object mismatch")
@@ -231,7 +256,7 @@ jobs:
                   tag(request, True)
                   require(remote_assets(request, bundle) == set(NAMES), "Published release has missing assets")
                   return "Existing release and all three assets verified; no writes"
-              release(request("GET", RELEASE), True)
+              notes = release(request("GET", RELEASE), True)
               tag(request, False)
               present = remote_assets(request, bundle)
               for name in NAMES:
@@ -239,12 +264,19 @@ jobs:
                       request("POST", UPLOAD + "?" + urllib.parse.urlencode({"name": name}),
                               body=bundle[name], content_type="application/octet-stream")
               require(remote_assets(request, bundle) == set(NAMES), "Remote checksums not verified for all three assets")
-              release(request("GET", RELEASE), True)
-              tag(request, False)
+              require(release(request("GET", RELEASE), True) == notes, "Draft notes changed; no publish")
+              require(request("GET", PUBLIC, missing=True) is None, "A public release appeared; no publish")
+              if not tag(request, False):
+                  ref = json.dumps({"ref": "refs/tags/" + TAG, "sha": SOURCE}).encode("utf-8")
+                  request("POST", CREATE_REF, body=ref, content_type="application/json")
+              tag(request, True)
+              require(release(request("GET", RELEASE), True) == notes, "Draft notes changed before publication")
+              require(remote_assets(request, bundle) == set(NAMES), "Draft assets changed before publication")
               require(request("GET", PUBLIC, missing=True) is None, "A public release appeared; no publish")
               payload = json.dumps({"tag_name": TAG, "target_commitish": SOURCE, "draft": False}).encode("utf-8")
-              release(request("PATCH", RELEASE, body=payload, content_type="application/json"), False)
-              release(request("GET", PUBLIC), False)
+              require(release(request("PATCH", RELEASE, body=payload, content_type="application/json"), False) == notes,
+                      "Published release body did not match the draft")
+              require(release(request("GET", PUBLIC), False) == notes, "Public notes did not match the draft")
               tag(request, True)
               require(remote_assets(request, bundle) == set(NAMES), "Public assets did not verify")
               return "Published verified v0.2.0 with three verified assets"
