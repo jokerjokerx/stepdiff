@@ -12,9 +12,7 @@ from typing import Any
 
 import numpy as np
 
-SCHEMA_VERSION = "1.0"
-TOOL_NAME = "stepdiff"
-TOOL_VERSION = "0.1.0"
+from . import SCHEMA_VERSION, TOOL_NAME, TOOL_VERSION  # public compatibility re-exports
 
 
 class StepDiffError(Exception):
