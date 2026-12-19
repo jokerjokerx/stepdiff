@@ -351,14 +351,15 @@ def test_workflow_yaml_valid_and_assets_synced():
     assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(pr)
     assert "paths" in triggers["pull_request"]
     perms = doc["permissions"]
-    assert perms["contents"] == "read" and perms["pull-requests"] == "write" and perms["issues"] == "write"
+    assert perms == {"contents": "read"}
+    assert "permissions" not in doc["jobs"]["stepdiff"]  # inherits read-only access
     assert "concurrency" in doc
     steps = doc["jobs"]["stepdiff"]["steps"]
     uses = [s.get("uses", "") for s in steps]
     assert "actions/checkout@v5" in uses
     assert "actions/setup-python@v6" in uses
     assert "actions/upload-artifact@v4" in uses
-    assert "actions/github-script@v8" in uses
+    assert not any("github-script" in u for u in uses)
     assert all(not u.startswith("actions/") or re.search(r"@v\d+$", u) for u in uses if u)
 
 
@@ -408,7 +409,16 @@ def test_workflow_comment_upsert_and_gate():
     gh_text, _ = _workflow_texts()
     doc = yaml.safe_load(gh_text)
     steps = doc["jobs"]["stepdiff"]["steps"]
-    comment = next(s for s in steps if "actions/github-script@v8" in s.get("uses", ""))
+    publisher = doc["jobs"]["publish_comment"]
+    assert publisher["needs"] == "stepdiff" and publisher["permissions"] == {"pull-requests": "write"}
+    condition = publisher["if"]
+    assert "!cancelled()" in condition and "github.event.pull_request.head.repo.full_name == github.repository" in condition
+    assert "github.event.pull_request.user.login != 'dependabot[bot]'" in condition
+    assert "needs.stepdiff.outputs.report_artifact_id != ''" in condition
+    download, comment = publisher["steps"]
+    assert re.fullmatch(r"actions/download-artifact@[0-9a-f]{40}", download["uses"])
+    assert download["with"] == {"name": "stepdiff-reports", "path": "stepdiff-out"}
+    assert re.fullmatch(r"actions/github-script@[0-9a-f]{40}", comment["uses"])
     script = comment["with"]["script"]
     assert "const marker = '<!-- stepdiff-report -->'" in script
     assert comment["env"]["PR_COMMENT_PATH"] == "stepdiff-out/pr_comment.md"
@@ -417,8 +427,9 @@ def test_workflow_comment_upsert_and_gate():
     assert "github.paginate(github.rest.issues.listComments" in script
     assert "github.rest.issues.updateComment" in script and "github.rest.issues.createComment" in script
     assert "missing the upsert marker" in script
-    assert "core.warning(`Could not post" in script  # fork PRs: do not fail the gate
-    assert comment["if"].startswith("always()")
+    assert "core.warning(`Could not post" in script  # publishing never changes the analysis result
+    assert "c.user?.login === 'github-actions[bot]'" in script and "c.user?.type === 'Bot'" in script
+    assert "c.body?.startsWith(marker" in script
 
     gate = next(s for s in steps if s.get("name", "").startswith("Enforce gate"))
     assert gate["if"].startswith("always()")
@@ -428,7 +439,9 @@ def test_workflow_comment_upsert_and_gate():
     # - artifact upload always runs so the HTML viewer survives a failed gate
     upload = next(s for s in steps if "actions/upload-artifact@v4" in s.get("uses", ""))
     assert upload["if"] == "always()"
-    assert upload["with"]["path"] == "stepdiff-out/"
+    assert upload["id"] == "reports" and upload["with"]["name"] == download["with"]["name"]
+    assert doc["jobs"]["stepdiff"]["outputs"]["report_artifact_id"] == "${{ steps.reports.outputs.artifact-id }}"
+    assert set(upload["with"]["path"].splitlines()) == {"stepdiff-out/*.md", "stepdiff-out/*.json", "stepdiff-out/*.html"}
 
     # Identifier names from the viewer payload must not be interpolated into run scripts.
     for s in steps:

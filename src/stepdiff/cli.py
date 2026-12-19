@@ -201,7 +201,7 @@ def init(
     _console.print("[dim]下一步：提交 .stepdiff.toml 与工作流，并按需调整 \\[tolerances]/\\[gate]/\\[surface]；[/dim]")
     _console.print("[dim]运行 `stepdiff compare base.step head.step --policy .stepdiff.toml --json report.json --md pr_comment.md --html diff_3d.html` 本地验证。[/dim]")
     if workflow:
-        _console.print("[dim]提示：GitHub 评论需要工作流具备 pull-requests: write 权限；fork 仓库 PR 需在仓库设置中允许 Actions 写权限。[/dim]")
+        _console.print("[dim]提示：同仓库 PR 可由独立任务发布评论；fork PR 请在 Actions 查看门禁和报告，无需开放写权限。[/dim]")
 
 
 @app.command()

@@ -311,9 +311,9 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 ## GitHub Actions 工作流
 
-模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；仓库自带一份同内容文件（测试用 sha256 断言两者字节一致）。工作流**共 1 个 job**：`STEP geometry & BOM diff`（`ubuntu-latest`，`timeout-minutes: 30`）。
+模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；仓库自带一份同内容文件（测试核对两份模板内容一致）。几何分析和评论发布是**两个独立任务**。分支保护应选择 `STEP geometry & BOM diff` 门禁，不以是否出现评论判定成功。
 
-**触发**：`pull_request` 的 `opened`、`synchronize`、`reopened`、`ready_for_review`，路径过滤 `**/*.step`、`**/*.stp`（以及 `Step`/`Stp`/`STEP`/`STP` 大小写变体）、`.stepdiff.toml`、`.github/workflows/stepdiff.yml`。`permissions`：`contents: read`、`pull-requests: write`、`issues: write`。并发按 PR 号分组并 `cancel-in-progress: true`。
+**触发**：`pull_request` 的 `opened`、`synchronize`、`reopened`、`ready_for_review`，路径过滤 `**/*.step`、`**/*.stp`（以及 `Step`/`Stp`/`STEP`/`STP` 大小写变体）、`.stepdiff.toml`、`.github/workflows/stepdiff.yml`。几何任务只有 `contents: read`；仅同仓库普通 PR 的评论任务申请 `pull-requests: write`，不申请 Issues 写权限。并发按 PR 号分组并 `cancel-in-progress: true`。
 
 **步骤**：
 
@@ -326,14 +326,12 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
    - 退出码 2 记为 `gate_failed=1`（继续处理其余文件）；其他非 0（如 3）计入 `errors` 并保存首个 `error_code`（默认 3）；
    - 合并生成 `stepdiff-out/pr_comment.md`：首行标记 + 汇总信息（变更文件数、门禁失败数、错误数），再拼接各文件报告（去掉各自首行标记，用 `---` 分隔；每个文件段标题注明文件与结论），最后附跳过文件、错误文件与说明；
    - 写 `GITHUB_STEP_SUMMARY`（`pr_comment.md` 前 100 行）与步骤输出 `status`（`3` > `2` > `0`：有错误 → 3，否则有门禁失败 → 2，否则 0）、`compared`、`errors`；若存在处理错误，该步骤以 `error_code` 退出（通常 3）以让日志显红。
-4. `actions/upload-artifact@v4`（`if: always()`，名称 `stepdiff-reports`，路径 `stepdiff-out/`，保留 14 天，`if-no-files-found: warn`）。
-5. **Comment on PR**（`if: always() && pull_request` 且有 `pr_comment.md`）：`actions/github-script@v8` 读取合并后的 Markdown；必须包含标记 `<!-- stepdiff-report -->`，否则 warning 并返回；用 `pulls.listComments`（每页 100，遍历分页）查找包含标记的旧评论：存在则 `updateComment`（upsert），否则 `createComment`。评论正文上限 65000 字符（低于 GitHub 的 65536）；超长时在换行处截断并附“评论截断，完整报告见 Action artifacts”的提示与 run 链接。整个评论步骤包在 `try/catch` 中，写权限不足（典型为 fork PR 的只读 `GITHUB_TOKEN`）时只记录 `core.warning`，不令 job 失败。
-6. **Enforce gate**（`if: always() && steps.compare.outputs.status` 非空且不为 `0`）：`exit 2`，使检查失败、阻断合并（若分支保护启用了该检查）。
-7. 清理临时工作树/文件（`trap` + 步骤），工作流不使用 `pull_request_target`，不向 PR 代码暴露写令牌。
+4. 几何任务保留 `stepdiff-reports` 工件 14 天，只包含顶层 Markdown、JSON 和 HTML 报告，不包含临时 CAD 输入文件。
+5. 几何门禁仍按原退出码判定。即使几何门禁未通过，已有报告仍可用于查看原因。
+6. 同仓库普通 PR 另起评论任务：只下载**本次运行**的固定工件，不检出或运行 PR 代码；只把 `pr_comment.md` 当 Markdown 读取。评论过长时截断并附运行链接。任务只更新 github-actions 机器人自己发过、以报告标记开头的评论；没有就新建。评论发布状态不会覆盖几何门禁。
 
-**Fork 限制与提示**（`stepdiff init` 结束会提醒）：来自 fork 的 PR 的 `GITHUB_TOKEN` 是只读的，因此评论 upsert 步骤会被 catch 并 warning（不会让 job 因权限失败），但最终门禁步骤仍可让检查失败；若要让 fork PR 也获得评论能力，需要仓库/组织开启相应的 Actions 写权限或调整工作流策略。`stepdiff init` 写出的工作流与仓库内的资产完全相同。
+**Fork 和 Dependabot**：保留 Action 摘要、可下载报告和几何门禁；不启动带评论写权限的任务，无需给 fork 开写权限，也无需 `pull_request_target`。修改工作流本身仍应由维护者审阅。
 
-> ⚠️ **真实 GitHub Actions 未实跑**：当前验证只包括 YAML 可解析性/关键字与脚本加固的静态测试（`tests/test_reporters_cli.py::test_workflow_yaml_valid_and_assets_synced`、`test_workflow_compare_script_hardening`、`test_workflow_comment_upsert_and_gate`）；`actions/checkout@v5`、`setup-python@v6`、`github-script@v8` 在真实 runner 上的行为与 fork 权限细节未经本轮运行验证。
 
 ## 性能数据
 
@@ -399,7 +397,7 @@ python benchmarks\bench_200_parts.py
 - **`[tolerances.centroid]` 未生效**：策略会解析校验它，但当前 diff 引擎没有任何使用质心公差的指标（`exceeded_metrics` 不会出现 `centroid`）；位置门禁只看 `[placement]` 的绝对位移/旋转容差。`obb_dims` 与 `principal_moments` 恒为 `gated: false`，超差只标记 `changed` 与 `exceeded_metrics`，除非改用相应开关（目前没有开关）。
 - **退化/对称形状的 OBB 可能非最小包围盒**：`ingest/metrics.py` 的惯性系投影 OBB 在三轴主惯性矩简并（正立方体、球、正圆柱等存在等矩轴）时特征向量方向任意，投影 AABB 可能大于真实最小 OBB（审计复现：25.4 mm 立方体曾测得约 37.8 / 36.4 / 34.1 mm 的投影边长，而真实最小 OBB 为 25.4³）；非简并的一般零件正确。OBB 尺寸与主惯性矩恒为非门禁提示指标，且快路径在签名 / 矩简并时回退完整 L3 表面比较（失败方向是多算，不会错误放行），故不产生错误的门禁退出；后续可加简并检测以稳定主轴，或改用 OCCT `BRepBndLib.AddOBB` 最小包围盒。
 - **`surface_area` 默认不门禁**：开启 `gate.surface_area` 才会因表面积超差直接失败；关闭时其超差仍可能使零件 `changed=true`。
-- **真实 GitHub Actions 未实跑**：工作流 YAML 与脚本只经过静态测试；runner 上的 action 版本解析、fork PR 的只读 token 行为、评论 65000 字符截断的实际 GitHub 拒绝边界均未实测。
+- **验证边界**：模板检查覆盖任务权限、同仓条件、工件和退出码；不使用外部贡献者 PR 测试权限，不把模拟的超长评论边界当作 GitHub API 的实测结论。
 - **Playwright 浏览器依赖**：浏览器用例需要 Playwright 与带 WebGL 的 Chrome/Edge（或 `STEPDIFF_BROWSER` 指定路径）；否则 skip。浏览器截图只来自当前 Windows 本机，未覆盖 CI 无头环境与其他浏览器。浏览器测试并不修改 `pyproject.toml` 的 test extras（`playwright` 是可选依赖）。
 - **平台与规模**：`requires-python >= 3.11`，但实际只在 Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1 上验证；工作流目标为 ubuntu-latest + Python 3.11 未经实跑。基准上限 200 零件，更大装配无性能数据。
 - **跨 CAD 假阳性**：只验证了同 OCP 重导出与 INCH 单位往返；其他 CAD 软件导出的 STEP 可能带来实体拆分/合并、名称、容差与 B-rep 差异，未验证 0 假阳性承诺。文件头明确写出时单位换算可靠；缺少文件头或全局单位上下文时部分几何依赖 OCP 默认（mm），解析器会给出 `warnings`。
