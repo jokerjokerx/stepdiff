@@ -79,3 +79,26 @@ runpy.run_path(sys.argv[0], run_name="__main__")
     assert result.returncode == 0, result.stderr
     with out.open(encoding="utf-8-sig", newline="") as f:
         assert [r["head_path"] for r in csv.DictReader(f)] == ["Gearbox/SubAsm/Bracket"]
+
+
+def test_light_default_windows_pipe_can_print_non_ascii_csv_confirmation(project_root, tmp_path):
+    # Exercise the real launcher with an English Windows-style pipe; the
+    # shared stdlib stream helper is also covered directly in its own tests.
+    setup = """
+import os, pathlib, runpy, sys, types
+sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent / "src"))
+from stepdiff import console_streams
+os.environ.pop('PYTHONIOENCODING', None)
+sys.stdout.reconfigure(encoding='cp1252', errors='strict')
+console_streams.sys = types.SimpleNamespace(platform='win32', stdout=sys.stdout, stderr=sys.stderr)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+    out = tmp_path / "审阅.csv"
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-B", "-c", setup, str(project_root / "review.py"),
+         "export-csv", str(project_root / "examples/demo/report.json"), "-o", str(out)],
+        cwd=tmp_path, capture_output=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "已导出 4 行" in result.stdout.decode("utf-8")

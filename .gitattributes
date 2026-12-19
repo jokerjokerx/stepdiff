@@ -1,0 +1,2 @@
+# Keep the exact CAD bytes referenced by examples/demo/report.json on every OS.
+examples/demo/*.step -text

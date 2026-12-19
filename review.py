@@ -11,7 +11,10 @@ def main() -> int:
     # Always use the adjacent checkout, not a globally installed stepdiff or
     # the current directory, which may only hold the reviewer's input files.
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+    from stepdiff.console_streams import configure_windows_pipes
     from stepdiff.review_commands import run_export_csv, run_verify_inputs
+
+    configure_windows_pipes()
 
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     subs = parser.add_subparsers(dest="command", required=True)
