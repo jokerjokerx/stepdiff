@@ -404,6 +404,8 @@ python benchmarks\bench_200_parts.py
 
 浏览器证据：`tests/evidence/viewer/` 下 7 张 PNG（`01_overview.png`、`02_selected_bracket.png`、`03_head_only.png`、`04_base_only.png`、`05_all_parts.png`、`06_nochange.png`、`07_empty_scene.png`），由 `tests/test_viewer_browser.py` 在带 WebGL 的 Playwright Chromium/Chrome 中生成；本机最终两轮运行均执行而非 skip。无浏览器环境（如默认 CI）会自动 skip，**不会失败**；可用环境变量 `STEPDIFF_BROWSER` 指定浏览器可执行路径（测试内的 `_find_browser` 会尝试系统安装的 Chrome/Edge，找不到时 skip）。
 
+[合成装配审阅矩阵](docs/review-matrix.md)提供 11 组可复现的对照，覆盖同名实例、改名、移动、英制重导出，以及几何证据无法确定物料身份的边界。
+
 ## 已知限制
 
 - **计数口径**：`counts.changed` / `unchanged` 是互斥状态计数；`moved`、`renamed` 是可与 `changed` 重叠的标记计数，列和可能大于 `matched`（见上文“计数口径”与 Markdown 脚注；一般情况下标记列和可能大于 `matched`。随库演示 F2 修复后无重叠：`matched=4 / changed=1 / moved=1 / renamed=1 / unchanged=1`，匹配状态和为 4，另有 `added=1` 在 `matched` 之外）。

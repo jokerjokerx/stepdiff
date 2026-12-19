@@ -76,6 +76,7 @@ def test_duplicate_auto_suffix_swap_matches_by_fingerprint_and_is_order_stable(t
     assert small_part["match_method"] == "L2"
     assert small_part["status"] == "moved" and small_part["moved"] is True
     assert small_part["changed"] is False and small_part["renamed"] is False
+    assert small_part["placement"]["translation_mm"] == pytest.approx(300.0, abs=1e-3)
 
     def _signature(rep: dict):
         return [
@@ -93,6 +94,7 @@ def test_duplicate_auto_suffix_swap_matches_by_fingerprint_and_is_order_stable(t
 
     # Reversing the assembly child order changes neither pairing nor report.
     result_rev = _run(base_path, head_rev_path)
+    assert result_rev.exit_code == 0
     assert _signature(result_rev.report) == _signature(report)
     assert result_rev.report["summary"]["counts"] == counts
     assert result_rev.report["summary"]["gate"]["reasons"] == report["summary"]["gate"]["reasons"]
@@ -107,6 +109,33 @@ def test_literal_hash_suffix_in_user_name_still_counts_as_renamed(tmp_path):
     assert part["base_path"] == "TopAsm/Part#1"
     assert part["head_path"] == "TopAsm/Part#2"
     assert part["renamed"] is True
+
+
+def test_same_shape_lifecycle_cannot_be_determined_by_geometry(tmp_path, policy_file):
+    # These snapshots are equally consistent with "rename and move" or
+    # "replace with an identical part". No identity metadata is available.
+    base = emit_step(tmp_path / "base.step", [Node("Old", make_box(20.0, 10.0, 5.0))])
+    head = emit_step(
+        tmp_path / "head.step",
+        [Node("New", make_box(20.0, 10.0, 5.0), loc=loc_translate(250.0, 0.0, 0.0))],
+    )
+    strict = policy_file("[gate]\nrenamed = true\nplacement = true\n")
+    for policy, expected_code in ((None, 0), (strict, 2)):
+        result = _run(base, head, policy)
+        assert result.exit_code == expected_code
+        report = result.report
+        counts = report["summary"]["counts"]
+        assert (counts["matched"], counts["l2_matches"], counts["renamed"], counts["moved"]) == (1, 1, 1, 1)
+        assert not any(counts[k] for k in ("changed", "added", "removed"))
+        part = report["parts"][0]
+        assert (part["base_path"], part["head_path"]) == ("TopAsm/Old", "TopAsm/New")
+        assert part["placement"]["translation_mm"] == pytest.approx(250.0, abs=1e-3)
+        reasons = report["summary"]["gate"]["reasons"]
+        if policy is None:
+            assert not reasons
+        else:
+            assert any("placement change on New" in reason for reason in reasons)
+            assert any("renamed: TopAsm/Old" in reason for reason in reasons)
 
 
 # ---------------------------------------------------------------------------
