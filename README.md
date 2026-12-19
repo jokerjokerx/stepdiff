@@ -2,9 +2,9 @@
 
 **STEP-Diff compares two STEP assemblies and tells a reviewer which parts changed and which changes exceed the project’s policy.** In the included gearbox example, only the bracket trips the gate: its measured surface deviation is 2.9674 mm against a 0.0604 mm limit. This flags a change for review; it does not certify that the parts fit.
 
+- **[Open the interactive gearbox report](https://jokerjokerx.github.io/stepdiff/examples/demo/diff_3d.html)** in your browser. Select **Bracket** to inspect the flagged change. No installation or file upload. For offline use, [download the source ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/heads/main.zip) and open `examples/demo/diff_3d.html`.
 - **[Compare two STEP files](#快速开始)** with the installed CLI: `stepdiff compare examples/demo/base.step examples/demo/head.step --policy examples/demo/.stepdiff.toml`. Exit **2** is expected for this example.
 - **[Review a saved report without installing CAD](#安装)** from the root of the `main` source tree, with Python 3.11+: `python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated` exports one row, for the bracket.
-- **[Download the worked example (source ZIP)](https://github.com/jokerjokerx/stepdiff/archive/refs/heads/main.zip)** and open `examples/demo/diff_3d.html` in a browser. The 3D report works offline; no Python needed.
 
 **让 PR 里的 STEP 变更像代码 diff 一样可审阅、可门禁。** STEP-Diff 以无头（headless）方式读取 AP214 / AP242 STEP 装配，按“装配对齐 → 几何/拓扑/位置/名称/表面偏差 → 策略门禁”的顺序比较两个版本，输出 JSON、Markdown PR 评论和完全离线的 3D 偏差热力图 HTML，并在门禁未通过时返回约定的非零退出码。
 
@@ -40,14 +40,16 @@ python review.py verify-inputs examples/demo/report.json --head examples/demo/he
 
 ### 生成或比较模型：完整安装
 
-要求 **Python ≥ 3.11**（`pyproject.toml`），核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。`[test]` 会安装 pytest 和 PyYAML；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
+先用常规 **64 位 CPython 3.12** 创建虚拟环境，这是当前 Windows / Ubuntu 包测试所用版本。`pyproject.toml` 的 **Python ≥ 3.11** 不是所有新版 Python 都有 CAD 二进制包的保证：核对 [cadquery-ocp 的 PyPI 发行文件](https://pypi.org/project/cadquery-ocp/#files) 时，Windows x64 的 CPython 3.11 至 3.14 能找到满足 `>=8.0` 的 wheel，3.15 没有匹配项；这不是对所有组合的运行测试。上面的 `review.py` 不依赖这些 wheel，仍只要求 Python 3.11+。
+
+完整引擎的核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。`[test]` 会安装 pytest 和 PyYAML；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
 
 ```powershell
 # 在仓库根目录、已激活的 Python 虚拟环境里运行
-python -m pip install -e ".[test]"
+python -m pip install .
 ```
 
-安装后可使用控制台脚本 `stepdiff`；若脚本不在 `PATH`，用 `python -m stepdiff` 完全等价。本次验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
+上面是使用者安装；只有开发或运行测试时才需要 `python -m pip install -e ".[test]"`。安装后可使用控制台脚本 `stepdiff`；若脚本不在 `PATH`，用 `python -m stepdiff` 完全等价。v0.1.0 历史 Windows 验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
 
 ## 快速开始
 
@@ -311,6 +313,8 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 ## GitHub Actions 工作流
 
+普通 CAD 仓库建议使用本节的 `stepdiff init` 模板：从 PR 差异中找出 STEP 文件再逐个比较，无需发布 Python 包。根目录的 [composite Action](action.yml) 则在调用方指定两份文件时逐次比较，不负责发现变更文件。当前源码的 composite 从 GitHub 检出的 Action 目录安装引擎，不在调用方目录执行 `pip install .`，也不从 PyPI 查找名为 `stepdiff` 的包（其依赖仍需安装）。固定 `uses:` 的已审阅完整提交 SHA 来选择实现；旧 `@v1` 不包含该修复，仍尝试从 PyPI 安装同名包，不是这条源码安装路径。可选 `stepdiff-version` 现在仅断言检出包的版本号是否精确匹配，不再从 PyPI 选择另一个版本。不需要评论时使用只读 `contents: read`，并设 `post-comment: 'false'`。
+
 模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；本仓库自测工作流仅安装引擎这一行不同（测试锁定其余内容一致）。几何分析和评论发布是**两个独立任务**。分支保护应选择 `STEP geometry & BOM diff` 门禁，不以是否出现评论判定成功。
 
 **触发**：`pull_request` 的 `opened`、`synchronize`、`reopened`、`ready_for_review`，路径过滤 `**/*.step`、`**/*.stp`（以及 `Step`/`Stp`/`STEP`/`STP` 大小写变体）、`.stepdiff.toml`、`.github/workflows/stepdiff.yml`。几何任务只有 `contents: read`；仅同仓库普通 PR 的评论任务申请 `pull-requests: write`，不申请 Issues 写权限。并发按 PR 号分组并 `cancel-in-progress: true`。
@@ -400,8 +404,8 @@ python benchmarks\bench_200_parts.py
 - **退化/对称形状的 OBB 可能非最小包围盒**：`ingest/metrics.py` 的惯性系投影 OBB 在三轴主惯性矩简并（正立方体、球、正圆柱等存在等矩轴）时特征向量方向任意，投影 AABB 可能大于真实最小 OBB（审计复现：25.4 mm 立方体曾测得约 37.8 / 36.4 / 34.1 mm 的投影边长，而真实最小 OBB 为 25.4³）；非简并的一般零件正确。OBB 尺寸与主惯性矩恒为非门禁提示指标，且快路径在签名 / 矩简并时回退完整 L3 表面比较（失败方向是多算，不会错误放行），故不产生错误的门禁退出；后续可加简并检测以稳定主轴，或改用 OCCT `BRepBndLib.AddOBB` 最小包围盒。
 - **`surface_area` 默认不门禁**：开启 `gate.surface_area` 才会因表面积超差直接失败；关闭时其超差仍可能使零件 `changed=true`。
 - **验证边界**：模板检查覆盖任务权限、同仓条件、工件和退出码；不使用外部贡献者 PR 测试权限，不把模拟的超长评论边界当作 GitHub API 的实测结论。
-- **Playwright 浏览器依赖**：浏览器用例需要 Playwright 与带 WebGL 的 Chrome/Edge（或 `STEPDIFF_BROWSER` 指定路径）；否则 skip。浏览器截图只来自当前 Windows 本机，未覆盖 CI 无头环境与其他浏览器。浏览器测试并不修改 `pyproject.toml` 的 test extras（`playwright` 是可选依赖）。
-- **平台与规模**：`requires-python >= 3.11`，但实际只在 Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1 上验证；工作流目标为 ubuntu-latest + Python 3.11 未经实跑。基准上限 200 零件，更大装配无性能数据。
+- **Playwright 浏览器依赖**：浏览器用例需要 Playwright 与带 WebGL 的 Chrome/Edge（或 `STEPDIFF_BROWSER` 指定路径）；否则 skip。仓库内历史截图来自 Windows；[专用 Ubuntu 无头 Chrome 测试](https://github.com/jokerjokerx/stepdiff/actions/workflows/viewer-tests.yml) 另外验证离线 WebGL 渲染与键鼠操作，不能证明所有浏览器、显卡或读屏软件都兼容。浏览器测试并不修改 `pyproject.toml` 的 test extras（`playwright` 是可选依赖）。
+- **平台与规模**：`requires-python >= 3.11`，[包测试](https://github.com/jokerjokerx/stepdiff/actions/workflows/python-tests.yml) 在 Ubuntu 24.04 与 Windows Server 2025 上用 Python 3.12 运行。本文的历史性能数据来自 Windows 11 + Python 3.14.3，不是跨平台性能保证；未覆盖 macOS。基准上限 200 零件，更大装配无性能数据。
 - **跨 CAD 假阳性**：只验证了同 OCP 重导出与 INCH 单位往返；其他 CAD 软件导出的 STEP 可能带来实体拆分/合并、名称、容差与 B-rep 差异，未验证 0 假阳性承诺。文件头明确写出时单位换算可靠；缺少文件头或全局单位上下文时部分几何依赖 OCP 默认（mm），解析器会给出 `warnings`。
 - **规范化哈希**：`canonical_hash` 基于实体引用图结构和字符串字面量规范化，不包含数值语义归一化（例如 `1.0` 与 `1.000` 的文本差异、重排的相同实体文本可能改变哈希）；它是文本/结构指纹，不是几何等价证明。跨文件实体编号重排的复杂性由 WL 64 轮近似处理。
 - **HTML 热力图上限**：`heatmap_vertices` 仅限制每条网格用于着色展示的顶点数（超出时按实现截断显示），不改变用于对齐的采样与精确距离；巨型模型的 HTML 体积与离线浏览器内存不在基准覆盖范围内。
