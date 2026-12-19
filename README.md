@@ -441,3 +441,10 @@ python benchmarks\bench_200_parts.py
 - [benchmarks/ingest_perf_report.md](benchmarks/ingest_perf_report.md)：Part 21 读取优化的阶段报告（历史）；[benchmarks/baseline_bench.txt](benchmarks/baseline_bench.txt)、[benchmarks/after_bench.txt](benchmarks/after_bench.txt) 为对应历史基准输出。
 - [ENGINEERING_SPEC.md](ENGINEERING_SPEC.md)：原始设计目标与架构草案（其中的 cKDTree 描述、质心/包围盒指标清单等已被实现取代）。
 - 许可证：[LICENSE](LICENSE)（MIT）。
+
+### 如果手上的文件不是 STEP
+
+STEP-Diff 比较装配设计，不读取刀路或运行控制程序。按输入选择独立工具：
+
+- **G-code 文件**：[CNC-Gate](https://github.com/jokerjokerx/cnc-gate) 按机床参数静态检查刀路指令，报告对应行；它不能证明加工安全。
+- **PLC 结构化文本（ST）**：[PLC-FAT-Gym](https://github.com/jokerjokerx/plc-fat-gym) 用虚拟 I/O 运行验收用例，给出逐扫描证据，不连接实体 PLC。
