@@ -724,3 +724,53 @@ def test_gate_blocker_is_reviewable_even_without_a_geometry_change(viewer_sessio
         assert all(url.startswith("file:") for url in requests)
     finally:
         context.close()
+
+
+def test_sampling_without_complete_faces_does_not_draw_invented_triangles(viewer_session, tmp_path):
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    shape = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(shape)
+    for x in range(8):
+        for y in range(8):
+            builder.Add(shape, make_box(3, 3, 3, origin=(x * 15, y * 15, 0)))
+    source = emit_step(tmp_path / "grid.step", [Node("SeparatedBoxes", shape)])
+    model = ingest_step(source)
+
+    context = viewer_session["browser"].new_context()
+    try:
+        for budget in (64, 5000):
+            policy = Policy.load(None)
+            policy.surface.heatmap_vertices = budget
+            unchanged = compare_models(model, model, policy)
+            assert unchanged.exit_code == 0
+            out = tmp_path / f"grid-{budget}.html"
+            write_html_report(unchanged, out)
+            page, errors, console_errors, requests = _open(context, out)
+            try:
+                page.click('#partList button[data-id="TopAsm/SeparatedBoxes"]')
+                shot = page.evaluate("window.__stepdiffViewer.snapshot()")
+                # A box has 12 triangles; disconnected boxes must retain
+                # their valid indexed faces when they fit the vertex budget.
+                triangle_count = page.evaluate("""() => {
+                  const viewer = window.__stepdiffViewer;
+                  const part = viewer.view.parts.find(part => part.name === 'SeparatedBoxes');
+                  return viewer.view.meshes[part.geo_head].indices.length / 3;
+                }""")
+                if budget == 64:
+                    assert triangle_count == 0
+                    assert _visible(page) == []
+                    assert shot["nonBackgroundPixels"] == 0
+                    assert "当前视图没有可渲染的网格" in page.locator("#hudTop").inner_text()
+                else:
+                    assert triangle_count == 64 * 12
+                    assert _visible(page) == ["TopAsm/SeparatedBoxes@head"]
+                    assert shot["nonBackgroundPixels"] > 10
+                assert not errors and not console_errors
+                assert all(url.startswith("file:") for url in requests)
+            finally:
+                page.close()
+    finally:
+        context.close()

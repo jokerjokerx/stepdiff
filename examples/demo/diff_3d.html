@@ -527,10 +527,12 @@
     }
     function makeRecord(entry, role, meshKey) {
       var mp = VIEW.meshes[meshKey];
-      if (!mp || !mp.positions || !mp.positions.length) { return; }
+      // Sampled meshes may have vertices but no complete indexed faces.
+      // Without an index, Three.js treats consecutive positions as triangles.
+      if (!mp || !mp.positions || !mp.positions.length || !mp.indices || !mp.indices.length) { return; }
       var geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(mp.positions, 3));
-      if (mp.indices && mp.indices.length) { geo.setIndex(mp.indices); }
+      geo.setIndex(mp.indices);
       var n = mp.positions.length / 3;
       geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       geo.computeVertexNormals();
@@ -676,8 +678,8 @@
         }
         var gateOnly = isGateOnly(e);
         var label = gateOnly ? '<span class="warn">门禁阻断</span>' : st.label;
-        if (gateOnly && renderer && !vis.length) {
-          extra += ' · <span class="warn">当前视图没有可渲染的网格；原因见零件对比。</span>';
+        if (renderer && !vis.length && !sideHint) {
+          extra += ' · <span class="warn">当前视图没有可渲染的网格；可查看下方报告表。</span>';
         }
         hud.innerHTML = '<span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(e.name) + '</b> · ' + label +
           ' · <code>' + esc(e.path || e.id) + '</code>' + extra + bad +
