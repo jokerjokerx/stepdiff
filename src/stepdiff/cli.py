@@ -192,8 +192,20 @@ def init(
         _console.print(f"[green]已写入[/green] {path}")
 
     _console.print()
-    _console.print("[dim]下一步：提交 .stepdiff.toml 与工作流，并按需调整 \\[tolerances]/\\[gate]/\\[surface]；[/dim]")
-    _console.print("[dim]运行 `stepdiff compare base.step head.step --policy .stepdiff.toml --json report.json --md pr_comment.md --html diff_3d.html` 本地验证。[/dim]")
+    _console.print(
+        f"[dim]在目标目录 {escape(str(root))} 中查看 .stepdiff.toml，并按需调整策略。[/dim]",
+        soft_wrap=True,
+    )
+    if workflow:
+        _console.print("[dim]要启用 GitHub Actions，请提交 .stepdiff.toml 与 .github/workflows/stepdiff.yml。[/dim]")
+    else:
+        _console.print("[dim]只处理本地策略，不写入 GitHub Actions 工作流。[/dim]")
+    _console.print("[dim]在该目录本地验证，将示例里的两个文件名替换为你的 STEP 文件路径：[/dim]")
+    _console.print(
+        "[dim]stepdiff compare base.step head.step --policy .stepdiff.toml "
+        "--json report.json --md pr_comment.md --html diff_3d.html[/dim]",
+        soft_wrap=True,
+    )
     if workflow:
         _console.print("[dim]提示：同仓库 PR 可由独立任务发布评论；fork PR 请在 Actions 查看门禁和报告，无需开放写权限。[/dim]")
 

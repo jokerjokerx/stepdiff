@@ -2,9 +2,9 @@
 
 **STEP-Diff compares two STEP assemblies and tells a reviewer which parts changed and which changes exceed the project’s policy.** In the included gearbox example, only the bracket trips the gate: its measured surface deviation is 2.9674 mm against a 0.0604 mm limit. This flags a change for review; it does not certify that the parts fit.
 
-- **[Open the interactive gearbox report](https://jokerjokerx.github.io/stepdiff/examples/demo/diff_3d.html)** in your browser. Select **Bracket** to inspect the flagged change. No installation or file upload. For offline use, [download the source ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/heads/main.zip) and open `examples/demo/diff_3d.html`.
-- **[Compare two STEP files](#快速开始)** with the installed CLI: `stepdiff compare examples/demo/base.step examples/demo/head.step --policy examples/demo/.stepdiff.toml`. Exit **2** is expected for this example.
-- **[Review a saved report without installing CAD](#安装)** from the root of the `main` source tree, with Python 3.11+: `python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated` exports one row, for the bracket.
+- **[Open the interactive gearbox report](https://jokerjokerx.github.io/stepdiff/examples/demo/diff_3d.html)** in your browser. Select **Bracket** to inspect the flagged change. No installation or file upload. For offline use, [download the full v0.2.0 source ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.0.zip) and open `examples/demo/diff_3d.html`.
+- **[Install the CLI and compare two STEP files](#安装)**. To repeat the gearbox example, get the full source ZIP above; the wheel does not include the STEP inputs. Exit **2** is expected for this example.
+- **[Review a saved report without installing CAD](#安装)** from the root of the full source ZIP, with Python 3.11+: `python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated` exports one row, for the bracket.
 
 **让 PR 里的 STEP 变更像代码 diff 一样可审阅、可门禁。** STEP-Diff 以无头（headless）方式读取 AP214 / AP242 STEP 装配，按“装配对齐 → 几何/拓扑/位置/名称/表面偏差 → 策略门禁”的顺序比较两个版本，输出 JSON、Markdown PR 评论和完全离线的 3D 偏差热力图 HTML，并在门禁未通过时返回约定的非零退出码。
 
@@ -29,7 +29,7 @@ v0.1.0 阶段的历史实测（Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1
 
 ### 只审阅已有报告：不用 pip
 
-如果只想看 3D 结果，直接打开报告里的 `diff_3d.html` 即可，连 Python 也不需要。要导出表格或核对原件，[下载完整源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/heads/main.zip) 并解压，或克隆仓库；保留根目录的 `review.py` 和旁边的 `src/`。使用 Python 3.11+，在源码根目录运行：
+如果只想看 3D 结果，直接打开报告里的 `diff_3d.html` 即可，连 Python 也不需要。要导出表格或核对原件，[下载 v0.2.0 完整源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.0.zip) 并解压，或克隆仓库；保留根目录的 `review.py` 和旁边的 `src/`。使用 Python 3.11+，在源码根目录运行：
 
 ```sh
 python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated
@@ -44,16 +44,20 @@ python review.py verify-inputs examples/demo/report.json --head examples/demo/he
 
 完整引擎的核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。`[test]` 会安装 pytest 和 PyYAML；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
 
-```powershell
-# 在仓库根目录、已激活的 Python 虚拟环境里运行
-python -m pip install .
+**从 GitHub 下载发布版（无需克隆）：** 下载 [v0.2.0 wheel](https://github.com/jokerjokerx/stepdiff/releases/download/v0.2.0/stepdiff-0.2.0-py3-none-any.whl)，按 [SHA256SUMS.txt](https://github.com/jokerjokerx/stepdiff/releases/download/v0.2.0/SHA256SUMS.txt) 中 wheel 对应的一行核验。激活虚拟环境后，在下载目录运行：
+
+```sh
+python -m pip install ./stepdiff-0.2.0-py3-none-any.whl
+python -m stepdiff --version
 ```
 
-上面是使用者安装；只有开发或运行测试时才需要 `python -m pip install -e ".[test]"`。安装后可使用控制台脚本 `stepdiff`；若脚本不在 `PATH`，用 `python -m stepdiff` 完全等价。v0.1.0 历史 Windows 验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
+预期显示 `stepdiff 0.2.0`。本项目没有把此版本发布到 PyPI，不要使用裸包名 `pip install stepdiff`。
+
+**从源码安装：** 已解压完整 GitHub 源码 ZIP 或克隆仓库时，才在包含 `pyproject.toml` 的目录运行 `python -m pip install .`。只有开发或运行测试时才需要 `python -m pip install -e ".[test]"`。安装后可使用控制台脚本 `stepdiff`；若脚本不在 `PATH`，用 `python -m stepdiff` 完全等价。v0.1.0 历史 Windows 验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
 
 ## 快速开始
 
-运行演示（基准与 Head 故意触发了 1 项门禁失败；**预期退出码 2**）：
+先解压[完整 v0.2.0 源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.0.zip)，从解压的源码根目录运行下面的演示。**wheel 和 Python sdist 不含 `examples/demo/`**；公开 HTML 里的 `v0.1.0` 是当时生成报告的版本，不是当前 CLI 的版本。基准与 Head 故意触发 1 项门禁失败，**预期退出码 2**：
 
 ```powershell
 python -m stepdiff compare examples\demo\base.step examples\demo\head.step `
