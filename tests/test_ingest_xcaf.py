@@ -7,12 +7,15 @@ import math
 import numpy as np
 import pytest
 
+from stepdiff.diff import compare_models
 from stepdiff.ingest import ingest_step
 from stepdiff.models import IngestError
-from stepgen import Node, emit_step, loc_rotate, loc_translate, make_box
+from stepdiff.policy import Policy
+from stepgen import Node, emit_step, loc_rotate, loc_translate, make_box, roundtrip_step
 
 
-def test_nested_assembly_world_transforms_and_shared_prototypes(tmp_path):
+@pytest.fixture
+def nested_shared_prototype_step(tmp_path):
     block = make_box(10.0, 20.0, 30.0)  # local centroid (5, 10, 15)
     plate = make_box(80.0, 50.0, 8.0)  # local centroid (40, 25, 4)
     children = [
@@ -27,8 +30,11 @@ def test_nested_assembly_world_transforms_and_shared_prototypes(tmp_path):
         Node("Block", shape=block, reuse="block", loc=loc_translate(100.0, 0.0, 0.0)),
         Node("Plate", shape=plate),
     ]
-    path = emit_step(tmp_path / "nested.step", children, root="TopAsm")
-    model = ingest_step(path)
+    return emit_step(tmp_path / "nested.step", children, root="TopAsm")
+
+
+def test_nested_assembly_world_transforms_and_shared_prototypes(nested_shared_prototype_step):
+    model = ingest_step(nested_shared_prototype_step)
 
     assert model.source.root_names == ["TopAsm"]
     assert model.source.length_unit == "MM"
@@ -81,6 +87,24 @@ def test_nested_assembly_world_transforms_and_shared_prototypes(tmp_path):
     # Topology of a plain box: 6 faces, 12 edges, 1 shell, 1 solid, 8 vertices.
     topo = block_proto.metrics.topology
     assert topo == {"faces": 6, "edges": 12, "shells": 1, "solids": 1, "vertices": 8}
+
+
+def test_nested_shared_prototype_roundtrip_preserves_all_occurrences(nested_shared_prototype_step, tmp_path):
+    base = ingest_step(nested_shared_prototype_step)
+    head = ingest_step(roundtrip_step(nested_shared_prototype_step, tmp_path / "roundtrip.step", unit="MM"))
+
+    for model in (base, head):
+        assert len(model.instances) == 4
+        assert len(model.prototypes) == 2
+        blocks = [part for part in model.instances if part.name == "Block"]
+        assert len(blocks) == 3 and all(part.proto is blocks[0].proto for part in blocks)
+
+    diff = compare_models(base, head, Policy.load(None))
+    counts = diff.report["summary"]["counts"]
+    assert diff.exit_code == 0
+    assert (counts["matched"], counts["unchanged"], counts["l1_matches"]) == (4, 4, 4)
+    assert not any(counts[k] for k in ("changed", "moved", "renamed", "added", "removed"))
+    assert all(part["base_path"] == part["head_path"] for part in diff.report["parts"])
 
 
 def test_identical_named_siblings_get_centroid_ordered_suffixes(tmp_path):
