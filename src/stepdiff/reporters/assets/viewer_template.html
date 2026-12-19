@@ -98,6 +98,7 @@
   }
   .viewport canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   .viewport canvas:active { cursor: grabbing; }
+  .viewport canvas:focus-visible { outline: 3px solid #7dd3fc; outline-offset: -4px; }
   .hud { position: absolute; pointer-events: none; }
   .hud-top { left: 14px; top: 12px; max-width: min(640px, calc(100% - 28px)); padding: 8px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); }
   .hud-top b { color: var(--text); font-size: 13px; }
@@ -107,7 +108,7 @@
   .legend .bar { height: 8px; border-radius: 99px; background: linear-gradient(90deg, #22c55e 0%, #eab308 33%, #f97316 62%, #ef4444 100%); }
   .legend .scale { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
   .legend .cap { margin-top: 6px; font-size: 11px; color: var(--dim); line-height: 1.35; }
-  .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 11px; color: var(--dim); background: rgba(8, 14, 26, 0.55); padding: 3px 10px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
+  .hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 11px; color: var(--dim); background: rgba(8, 14, 26, 0.55); padding: 3px 10px; border-radius: 8px; width: max-content; max-width: calc(100% - 24px); text-align: center; pointer-events: none; }
   .fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: 13px; background: rgba(8, 14, 26, 0.9); }
 
   .tables { margin-top: 26px; }
@@ -191,7 +192,10 @@
             <div class="cap" id="legCap">顶点颜色 = 该顶点到对侧网格表面的距离；按零件各自容差与最大偏差归一。</div>
           </div>
           <div id="viewerFallback" class="fallback hidden"></div>
-          <div class="hint">左键 旋转 · 右键 / Shift+左键 平移 · 滚轮 缩放 · 双击 适应视图</div>
+          <div class="hint" id="cameraHint">
+            鼠标：拖动旋转 · 右键 / Shift+拖动平移 · 滚轮缩放 · 双击适应视图<br>
+            键盘：Tab 聚焦视图 · 方向键旋转 · Shift+方向键平移 · + / − 缩放 · Home 适应视图
+          </div>
         </div>
       </div>
     </section>
@@ -541,7 +545,7 @@
         if (entry.geo_head) { makeRecord(entry, 'head', entry.geo_head); }
         if (entry.geo_base) { makeRecord(entry, 'base', entry.geo_base); }
       });
-      bindPointer();
+      bindCameraControls();
       var ro = new ResizeObserver(function () { resizeRenderer(); });
       ro.observe(host);
       resizeRenderer();
@@ -677,17 +681,13 @@
       updateHudOnly();
       requestRender();
     }
-    function bindPointer() {
+    function bindCameraControls() {
       var dom = renderer.domElement;
-      var dragging = false, mode = 'rotate', px = 0, py = 0;
-      dom.addEventListener('pointerdown', function (ev) {
-        dragging = true; mode = (ev.button === 2 || ev.shiftKey) ? 'pan' : 'rotate';
-        px = ev.clientX; py = ev.clientY;
-        try { dom.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
-      });
-      dom.addEventListener('pointermove', function (ev) {
-        if (!dragging) { return; }
-        var dx = ev.clientX - px, dy = ev.clientY - py; px = ev.clientX; py = ev.clientY;
+      dom.tabIndex = 0;
+      dom.setAttribute('role', 'group');
+      dom.setAttribute('aria-label', '三维模型视图');
+      dom.setAttribute('aria-describedby', 'cameraHint');
+      function moveCamera(mode, dx, dy) {
         if (mode === 'rotate') {
           orbit.theta -= dx * 0.0075;
           orbit.phi = Math.min(Math.PI - 0.02, Math.max(0.02, orbit.phi - dy * 0.0075));
@@ -699,6 +699,36 @@
           orbit.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
         }
         applyCamera(); requestRender();
+      }
+      function zoomCamera(factor) {
+        orbit.radius = Math.min(1e6, Math.max(0.01, orbit.radius * factor));
+        applyCamera(); requestRender();
+      }
+      dom.addEventListener('keydown', function (ev) {
+        if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing) { return; }
+        var step = 16, mode = ev.shiftKey ? 'pan' : 'rotate';
+        switch (ev.key) {
+          case 'ArrowLeft':  moveCamera(mode, -step, 0); break;
+          case 'ArrowRight': moveCamera(mode, step, 0); break;
+          case 'ArrowUp':    moveCamera(mode, 0, -step); break;
+          case 'ArrowDown':  moveCamera(mode, 0, step); break;
+          case '+': case '=': zoomCamera(1 / 1.2); break;
+          case '-': zoomCamera(1.2); break;
+          case 'Home': fitCurrent(); break;
+          default: return;
+        }
+        ev.preventDefault();
+      });
+      var dragging = false, mode = 'rotate', px = 0, py = 0;
+      dom.addEventListener('pointerdown', function (ev) {
+        dragging = true; mode = (ev.button === 2 || ev.shiftKey) ? 'pan' : 'rotate';
+        px = ev.clientX; py = ev.clientY;
+        try { dom.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+      });
+      dom.addEventListener('pointermove', function (ev) {
+        if (!dragging) { return; }
+        var dx = ev.clientX - px, dy = ev.clientY - py; px = ev.clientX; py = ev.clientY;
+        moveCamera(mode, dx, dy);
       });
       function endDrag(ev) {
         dragging = false;
@@ -709,9 +739,7 @@
       dom.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
       dom.addEventListener('wheel', function (ev) {
         ev.preventDefault();
-        var f = Math.exp(ev.deltaY * 0.0012);
-        orbit.radius = Math.min(1e6, Math.max(0.01, orbit.radius * f));
-        applyCamera(); requestRender();
+        zoomCamera(Math.exp(ev.deltaY * 0.0012));
       }, { passive: false });
       dom.addEventListener('dblclick', function () { fitCurrent(); });
     }

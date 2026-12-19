@@ -419,6 +419,25 @@ def test_rich_viewer_interactions(viewer_session):
         orbit2 = page.evaluate("window.__stepdiffViewer.orbit()")
         assert orbit2["radius"] < orbit1["radius"], (orbit1, orbit2)
 
+        # Both existing mouse pan gestures and double-click fit still work.
+        for button, shift in (("right", False), ("left", True)):
+            old_target = page.evaluate("window.__stepdiffViewer.orbit().target")
+            page.mouse.move(cx, cy)
+            if shift:
+                page.keyboard.down("Shift")
+            try:
+                page.mouse.down(button=button)
+                page.mouse.move(cx + 40, cy + 30, steps=4)
+                page.mouse.up(button=button)
+            finally:
+                if shift:
+                    page.keyboard.up("Shift")
+            assert page.evaluate("window.__stepdiffViewer.orbit().target") != old_target
+        page.mouse.dblclick(cx, cy)
+        fitted = page.evaluate("window.__stepdiffViewer.orbit()")
+        assert fitted["target"] == orbit0["target"]
+        assert fitted["radius"] == pytest.approx(orbit0["radius"])
+
         assert page.evaluate("window.__stepdiffViewer.fallback().hidden") is True
         assert page_errors == [], page_errors
         assert console_errors == [], console_errors
