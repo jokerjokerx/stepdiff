@@ -129,11 +129,12 @@ def build_viewer_data(result: DiffResult) -> dict[str, Any]:
             if base_mesh is not None and head_mesh is not None:
                 rotation = np.asarray(sf.rotation, dtype=float)
                 translation = np.asarray(sf.translation, dtype=float)
-                aligned = base_mesh.transformed(rotation, translation)
                 tolerance = float(sf.tolerance_mm) or tolerance
                 key_base = f"pair:{index}:base"
                 key_head = f"pair:{index}:head"
-                meshes[key_base] = _mesh_payload(aligned, sf.base_vertex_distances, cap, rng)
+                # Keep vertices in their prototype frame. The viewer applies
+                # world_base to them, including the one L3 alignment below.
+                meshes[key_base] = _mesh_payload(base_mesh, sf.base_vertex_distances, cap, rng)
                 meshes[key_head] = _mesh_payload(head_mesh, sf.head_vertex_distances, cap, rng)
                 geo_base, geo_head = key_base, key_head
                 world_base = _world_flat(

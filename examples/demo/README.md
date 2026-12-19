@@ -13,6 +13,8 @@ OpenCASCADE XCAF 程序化生成（构造方式与 `tests/stepgen.py` 相同，�
 | `pr_comment.md` | GitHub PR 评论摘要（带 `<!-- stepdiff-report -->` 标记，约 3 KB） |
 | `diff_3d.html` | 单文件离线 Three.js 3D 热力图查看器（无需网络，约 0.68 MB） |
 
+示例保留原 v0.1.0 的测量、门禁和顶点数据。只校正 Bracket 的显示矩阵：旧示例中的基线顶点已对齐，渲染时不再叠加同一个对齐变换。
+
 ## 场景与预期判定
 
 | 零件 | base → head | 实际结果（`report.json`） |
