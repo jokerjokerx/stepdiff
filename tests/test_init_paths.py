@@ -1,5 +1,7 @@
 """Initialization checks all requested destinations before writing configuration."""
 
+import os
+
 import pytest
 from typer.testing import CliRunner
 
@@ -76,3 +78,47 @@ def test_init_keeps_existing_workflow_when_requested_policy_is_invalid(tmp_path)
     result = runner.invoke(app, ["init", str(tmp_path), "--force"])
     assert result.exit_code == 3, result.output
     assert workflow.read_bytes() == b"# existing project workflow\n"
+
+def _make_link(link, target, *, directory=False):
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except OSError as exc:
+        if os.name == "nt" and getattr(exc, "winerror", None) in (5, 1314):
+            pytest.skip(f"this Windows account cannot create a symlink: {exc}")
+        raise
+
+
+@pytest.mark.parametrize("workflow_parent", [False, True])
+def test_init_rejects_dangling_config_link_before_writing(tmp_path, workflow_parent):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    other = tmp_path / "separate"
+    other.mkdir()
+    policy = repo / ".stepdiff.toml"
+    if workflow_parent:
+        (repo / ".github").mkdir()
+        link, target = (repo / ".github" / "workflows"), (other / "missing-directory")
+        args = []
+    else:
+        link, target = policy, (other / "unintended-policy.toml")
+        args = ["--no-workflow"]
+    _make_link(link, target, directory=workflow_parent)
+
+    result = runner.invoke(app, ["init", str(repo), *args])
+    assert result.exit_code == 3, result.output
+    assert "断开的链接" in result.output
+    assert not target.exists() and not policy.is_file()
+    assert link.is_symlink()
+
+
+def test_init_keeps_ordinary_existing_config_link_semantics(tmp_path):
+    real = tmp_path / "real-policy.toml"
+    real.write_bytes(b"# custom data\n")
+    link = tmp_path / ".stepdiff.toml"
+    _make_link(link, real)
+    args = ["init", str(tmp_path), "--no-workflow"]
+    assert runner.invoke(app, args).exit_code == 0
+    assert real.read_bytes() == b"# custom data\n"
+    assert runner.invoke(app, [*args, "--force"]).exit_code == 0
+    assert b"[gate]" in real.read_bytes()
+    assert link.is_symlink()
