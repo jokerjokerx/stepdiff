@@ -9,6 +9,7 @@ Exit codes:
 
 from __future__ import annotations
 
+import stat
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
@@ -179,6 +180,22 @@ def init(
         if not template.is_file():
             raise _abort(f"内置工作流模板缺失：{str(template)!r}")
         targets.append((root / ".github" / "workflows" / "stepdiff.yml", template.read_text(encoding="utf-8")))
+
+    # Check only the requested destinations before creating either template.
+    # A path merely existing does not mean it is a usable configuration file.
+    for path, _ in targets:
+        try:
+            for relative in reversed(path.relative_to(root).parents):
+                parent = root / relative
+                if not stat.S_ISDIR(parent.stat().st_mode):
+                    raise _abort(f"配置文件的父路径不是目录：{str(parent)!r}")
+            if not stat.S_ISREG(path.stat().st_mode):
+                raise _abort(f"配置目标不是普通文件：{str(path)!r}")
+        except FileNotFoundError:
+            # Missing destination or parent directories can be created below.
+            continue
+        except OSError as exc:
+            raise _abort(f"无法检查配置路径 {str(path)!r}：{exc}") from exc
 
     for path, content in targets:
         if path.exists() and not force:
