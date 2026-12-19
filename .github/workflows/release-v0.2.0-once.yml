@@ -1,0 +1,260 @@
+name: Publish STEP-Diff v0.2.0 once
+
+# Main must advance directly from the tested source, with the explicit merge marker.
+# This workflow does not accept PR, dispatch, tag-push, or reusable-workflow events.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-v0.2.0-once.yml]
+
+permissions: {}
+
+concurrency:
+  group: stepdiff-release-v020-once
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'push' && github.repository == 'jokerjokerx/stepdiff' &&
+      github.event.repository.id == 1501864513 && github.event.repository.owner.id == 197356570 &&
+      github.ref == 'refs/heads/main' && !github.event.forced && !github.event.deleted &&
+      github.event.before == '9d2d23b8164cc7ae87872e68edee356becf99fa4' &&
+      contains(github.event.head_commit.message, '[stepdiff-release-v0.2.0]')
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: 9d2d23b8164cc7ae87872e68edee356becf99fa4
+          fetch-depth: 1
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Build and test both installation archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$GITHUB_WORKSPACE/source"
+          assets="$RUNNER_TEMP/release-assets"
+          test "$(git -C "$source" rev-parse HEAD)" = 9d2d23b8164cc7ae87872e68edee356becf99fa4
+          if git -C "$source" symbolic-ref -q HEAD; then exit 1; fi
+          test -z "$(git -C "$source" status --porcelain)"
+          export SOURCE_DATE_EPOCH="$(git -C "$source" show -s --format=%ct HEAD)"
+          mkdir -- "$assets"
+          python -I -m pip install 'build==1.6.1' 'twine==7.0.0'
+          python -I -m build --outdir "$assets" "$source"
+          wheel=stepdiff-0.2.0-py3-none-any.whl
+          sdist=stepdiff-0.2.0.tar.gz
+          test "$(find "$assets" -mindepth 1 -maxdepth 1 -printf . | wc -c)" -eq 2
+          python -I -m twine check --strict "$assets/$wheel" "$assets/$sdist"
+          for archive in "$wheel" "$sdist"; do
+            run="$(mktemp -d "$RUNNER_TEMP/stepdiff-verify.XXXXXXXX")"
+            python -I -m venv "$run/venv"
+            exe="$run/venv/bin/python"
+            "$exe" -I -m pip install "$assets/$archive"
+            "$exe" -I -m pip check
+            cp "$source/examples/demo/"{base.step,head.step,.stepdiff.toml} "$run"
+            (
+              cd "$run"
+              test "$("$exe" -I -m stepdiff --version)" = "stepdiff 0.2.0"
+              "$exe" -I -m stepdiff compare base.step base.step --quiet
+              code=0
+              "$exe" -I -m stepdiff compare base.step head.step --policy .stepdiff.toml \
+                --json report.json --md review.md --html diff.html --quiet || code=$?
+              test "$code" -eq 2
+              test -s report.json && test -s review.md && test -s diff.html
+              "$exe" -I -c 'import json; r=json.load(open("report.json")); assert r["tool"]["version"] == "0.2.0" and r["schema_version"] == "1.0" and r["summary"]["gate"]["failed_count"] == 1'
+              "$exe" -I -m stepdiff verify-inputs report.json --base base.step --head head.step
+              "$exe" -I -m stepdiff export-csv report.json --only-gated -o blockers.csv
+              test "$(wc -l < blockers.csv)" -eq 2
+            )
+          done
+          (cd "$assets"; sha256sum "$wheel" "$sdist" > SHA256SUMS.txt; sha256sum --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verified-stepdiff-v020
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verified-stepdiff-v020
+          path: ${{ runner.temp }}/verified-release
+      - name: Verify the exact draft and remote assets before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - "$RUNNER_TEMP/verified-release" <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          REPO = "jokerjokerx/stepdiff"
+          REPO_ID, OWNER_ID, RELEASE_ID = 1501864513, 197356570, 488865393
+          SOURCE = "9d2d23b8164cc7ae87872e68edee356becf99fa4"
+          TAG, TITLE = "v0.2.0", "STEP-Diff v0.2.0"
+          MARKER = "[stepdiff-release-v0.2.0]"
+          BASE = f"https://api.github.com/repos/{REPO}"
+          RELEASE, PUBLIC = f"{BASE}/releases/{RELEASE_ID}", f"{BASE}/releases/tags/{TAG}"
+          REF = f"{BASE}/git/ref/tags/{TAG}"
+          UPLOAD = f"https://uploads.github.com/repos/{REPO}/releases/{RELEASE_ID}/assets"
+          HTML = f"https://github.com/{REPO}/releases/tag/"
+          ASSETS = RELEASE + "/assets?per_page=100"
+          WHEEL, SDIST, SUMS = "stepdiff-0.2.0-py3-none-any.whl", "stepdiff-0.2.0.tar.gz", "SHA256SUMS.txt"
+          NAMES = (WHEEL, SDIST, SUMS)
+
+
+          class Refuse(RuntimeError):
+              """Unexpected state: stop without substituting another release or retrying writes."""
+
+
+          def require(condition, explanation):
+              if not condition:
+                  raise Refuse(explanation)
+
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+
+          def api(token):
+              opener = urllib.request.build_opener(NoRedirect())
+
+              def request(method, url, *, body=None, content_type=None, missing=False):
+                  require(url.startswith(BASE + "/") or (method == "POST" and url.startswith(UPLOAD + "?name=")),
+                          "Unexpected REST destination")
+                  headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                             "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "stepdiff-one-shot-release"}
+                  if content_type is not None:
+                      headers["Content-Type"] = content_type
+                  try:
+                      with opener.open(urllib.request.Request(url, data=body, headers=headers, method=method), timeout=30) as res:
+                          require(res.status == (201 if method == "POST" else 200), "Unexpected success status")
+                          return json.loads(res.read(4 * 1024 * 1024))
+                  except urllib.error.HTTPError as exc:
+                      if missing and method == "GET" and exc.code == 404:
+                          return None
+                      raise Refuse(f"{method} {urllib.parse.urlsplit(url).path}: HTTP {exc.code}") from None
+              return request
+
+
+          def guard(env, event):
+              repo = event["repository"]
+              require(env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REPOSITORY"] == REPO and
+                      env["GITHUB_REF"] == "refs/heads/main" and event["ref"] == env["GITHUB_REF"] and
+                      repo["full_name"] == REPO and repo["id"] == REPO_ID and repo["owner"]["id"] == OWNER_ID and
+                      not repo["private"] and event["before"] == SOURCE and event["after"] == env["GITHUB_SHA"] and
+                      not event["deleted"] and not event["forced"] and MARKER in event["head_commit"]["message"],
+                      "Not the authorized one-time main push")
+
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+
+          def read_bundle(directory):
+              require({p.name for p in directory.iterdir()} == set(NAMES), "Unexpected bundle members")
+              files = {}
+              for name in NAMES:
+                  path = directory / name
+                  require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 5 * 1024 * 1024,
+                          f"Invalid local asset: {name}")
+                  files[name] = path.read_bytes()
+              expected = "".join(f"{digest(files[n])}  {n}\n" for n in (WHEEL, SDIST))
+              require(files[SUMS] == expected.encode("ascii"), "Asset checksum manifest mismatch")
+              return files
+
+
+          def release(record, draft):
+              require(record["id"] == RELEASE_ID and record["name"] == TITLE and record["tag_name"] == TAG and
+                      record["target_commitish"] == SOURCE and record["author"]["id"] == OWNER_ID and
+                      record["url"] == RELEASE and record["upload_url"] == UPLOAD + "{?name,label}" and
+                      record["draft"] is draft and not record["prerelease"] and
+                      record["html_url"] == HTML + ("untagged-151dd61f28619e776db9" if draft else TAG),
+                      "Exact release identity, owner, target, tag or state did not match")
+
+
+          def tag(request, required):
+              ref = request("GET", REF, missing=True)
+              if ref is None and not required:
+                  return
+              require(ref is not None and ref["ref"] == "refs/tags/" + TAG, "Missing or wrong Git tag")
+              obj = ref["object"]
+              for _ in range(5):
+                  require(re.fullmatch(r"[0-9a-f]{40}", obj["sha"]), "Invalid Git object ID")
+                  if obj["type"] == "commit":
+                      require(obj["sha"] == SOURCE, "Tag points to a different commit")
+                      return
+                  require(obj["type"] == "tag", "Unexpected Git object type")
+                  annotated = request("GET", BASE + "/git/tags/" + obj["sha"])
+                  require(annotated["sha"] == obj["sha"], "Annotated tag object mismatch")
+                  obj = annotated["object"]
+              raise Refuse("Tag chain did not resolve")
+
+
+          def remote_assets(request, bundle):
+              seen = set()
+              for asset in request("GET", ASSETS):
+                  name = asset["name"]
+                  require(name in bundle and name not in seen, f"Unexpected release asset: {name}")
+                  require(asset["state"] == "uploaded" and asset["size"] == len(bundle[name]) and
+                          asset["digest"] == "sha256:" + digest(bundle[name]), f"Remote asset mismatch: {name}")
+                  seen.add(name)
+              return seen
+
+
+          def publish(request, bundle):
+              existing = request("GET", PUBLIC, missing=True)
+              if existing is not None:
+                  release(existing, False)
+                  tag(request, True)
+                  require(remote_assets(request, bundle) == set(NAMES), "Published release has missing assets")
+                  return "Existing release and all three assets verified; no writes"
+              release(request("GET", RELEASE), True)
+              tag(request, False)
+              present = remote_assets(request, bundle)
+              for name in NAMES:
+                  if name not in present:
+                      request("POST", UPLOAD + "?" + urllib.parse.urlencode({"name": name}),
+                              body=bundle[name], content_type="application/octet-stream")
+              require(remote_assets(request, bundle) == set(NAMES), "Remote checksums not verified for all three assets")
+              release(request("GET", RELEASE), True)
+              tag(request, False)
+              require(request("GET", PUBLIC, missing=True) is None, "A public release appeared; no publish")
+              payload = json.dumps({"tag_name": TAG, "target_commitish": SOURCE, "draft": False}).encode("utf-8")
+              release(request("PATCH", RELEASE, body=payload, content_type="application/json"), False)
+              release(request("GET", PUBLIC), False)
+              tag(request, True)
+              require(remote_assets(request, bundle) == set(NAMES), "Public assets did not verify")
+              return "Published verified v0.2.0 with three verified assets"
+
+
+          if __name__ == "__main__":
+              try:
+                  guard(os.environ, json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8")))
+                  print(publish(api(os.environ["GH_TOKEN"]), read_bundle(Path(sys.argv[1]))))
+              except (KeyError, OSError, ValueError, Refuse) as exc:
+                  print(f"Release stopped: {exc}", file=sys.stderr)
+                  raise SystemExit(1)
+          PY
