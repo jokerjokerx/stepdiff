@@ -27,6 +27,7 @@ from ..diff.engine import DiffResult, compare_models
 from ..ingest import ingest_step
 from ..models import IngestError, Model, PolicyError, SourceInfo
 from ..policy import Policy
+from ..report_paths import check_report_paths
 from .html_report import write_html_report
 from .json_report import write_json_report
 from .markdown import write_markdown_report
@@ -79,6 +80,12 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
+
+    try:
+        check_report_paths({"STEP": args.step, "--policy": args.policy}, args.json_out, args.md_out, args.html_out)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"stepdiff: invalid report path: {exc}", file=sys.stderr)
+        return EXIT_ERROR
 
     try:
         policy = Policy.load(args.policy)
