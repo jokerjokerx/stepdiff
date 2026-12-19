@@ -19,26 +19,23 @@
 
 ## 安装
 
-要求 **Python ≥ 3.11**（`pyproject.toml`），核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。测试额外需要 `pytest>=8.0`；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
+要求 **Python ≥ 3.11**（`pyproject.toml`），核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。`[test]` 会安装 pytest 和 PyYAML；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
 
 ```powershell
-# Windows（本机验证环境：Python 3.14 位于 C:\Python314\python.exe）
-& "C:\Python314\python.exe" -m pip install -e ".[test]"
-
-# 通用写法
+# 在仓库根目录、已激活的 Python 虚拟环境里运行
 python -m pip install -e ".[test]"
 ```
 
-安装后可使用控制台脚本 `stepdiff`（本机位于 `C:\Users\1\AppData\Roaming\Python\Python314\Scripts\stepdiff.exe`）；若 `Scripts` 不在 `PATH`，用 `python -m stepdiff` 完全等价。本次验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
+安装后可使用控制台脚本 `stepdiff`；若脚本不在 `PATH`，用 `python -m stepdiff` 完全等价。本次验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
 
 ## 快速开始
 
 运行演示（基准与 Head 故意触发了 1 项门禁失败；**预期退出码 2**）：
 
 ```powershell
-& "C:\Python314\python.exe" -m stepdiff compare examples\demo\base.step examples\demo\head.step `
+python -m stepdiff compare examples\demo\base.step examples\demo\head.step `
   --policy examples\demo\.stepdiff.toml `
-  --json examples\demo\report.json --md examples\demo\pr_comment.md --html examples\demo\diff_3d.html
+  --json out\demo\report.json --md out\demo\pr_comment.md --html out\demo\diff_3d.html
 $LASTEXITCODE   # 预期输出 2
 ```
 
@@ -47,12 +44,12 @@ $LASTEXITCODE   # 预期输出 2
 ```bash
 stepdiff compare examples/demo/base.step examples/demo/head.step \
   --policy examples/demo/.stepdiff.toml \
-  --json examples/demo/report.json --md examples/demo/pr_comment.md --html examples/demo/diff_3d.html
+  --json out/demo/report.json --md out/demo/pr_comment.md --html out/demo/diff_3d.html
 ```
 
 演示的预期结论：`status = fail`、退出码 `2`；计数为 匹配 4 / 未变化 1 / 几何变更 1 / 位移 1 / 重命名 1 / 新增 1 / 删除 0 / 忽略 0；唯一门禁原因是对 `Gearbox/SubAsm/Bracket` 的 `surface` 检查：`Hausdorff 2.9674 mm > tolerance 0.0604 mm`。完整拆解见 [examples/demo/README.md](examples/demo/README.md)。
 
-生成的文件可直接打开：
+报告写到 `out/demo/`，不会改动仓库自带的演示文件：
 
 - `report.json`：完整机器可读结果（结构见[报告](#报告)）；
 - `pr_comment.md`：PR 评论正文，首行为标记 `<!-- stepdiff-report -->`；
@@ -73,7 +70,7 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | 选项 | 说明 |
 | --- | --- |
 | `--policy, -p PATH` | 策略 TOML；缺省用内置默认策略。 |
-| `--json PATH` / `--md PATH` / `--html PATH` | 输出报告。文件不可写等 IO 错误以退出码 3 中止。 |
+| `--json PATH` / `--md PATH` / `--html PATH` | 输出报告。各报告须使用不同文件，不能指向任一输入 STEP 或策略文件；路径冲突在写入任何报告前以退出码 3 中止。 |
 | `--allow-fail` | 即使门禁失败也返回 0；报告内容仍如实标记 `fail`（不掩盖门禁结果）。 |
 | `--quiet, -q` | 不打印终端摘要；成功解析时也不打印 OCP 的成功日志（解析器自身写到 stderr 的错误信息不受此控制）。 |
 
@@ -250,11 +247,11 @@ Markdown 中计数表下的脚注（由 `markdown.py` 生成，与本节一致�
 
 ```powershell
 # 新增文件：base 用空模型
-& "C:\Python314\python.exe" -m stepdiff.reporters.empty_baseline added path\to\new.step `
+python -m stepdiff.reporters.empty_baseline added path\to\new.step `
   --policy .stepdiff.toml --json out\new.json --md out\new.md --html out\new.html
 
 # 删除文件：head 用空模型（--policy 可省略，用内置默认策略）
-& "C:\Python314\python.exe" -m stepdiff.reporters.empty_baseline removed path\to\old.step `
+python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
   --json out\old.json --md out\old.md
 ```
 
@@ -314,10 +311,10 @@ Markdown 中计数表下的脚注（由 `markdown.py` 生成，与本节一致�
 
 ```powershell
 # 全量测试（在仓库根目录）
-& "C:\Python314\python.exe" -m pytest -q
+python -m pytest -q
 
 # 200 零件性能基准
-& "C:\Python314\python.exe" benchmarks\bench_200_parts.py
+python benchmarks\bench_200_parts.py
 ```
 
 **docs-qa 在代码冻结后的实测结果**：`102 passed, 1 warning in 42.23s`（进程 wall 43.95 s，退出码 0；日志 [`docs/verification/pytest_final.txt`](docs/verification/pytest_final.txt)）。晚间三方独立审计后，lead 修复 placement 质心漂移假 moved（F2）、手性签名零顶点 fail-close（F4）、单位缩放元数据米→毫米（F5），新增 `tests/test_audit_regressions.py`（3 个回归）并更新 1 处 viewer 断言；最终全量 **105 passed**（见 [VERIFICATION §10](docs/VERIFICATION.md)）。唯一 warning 来自外部 `anyio` 插件的弃用提示，不是项目代码问题。完整用例分布、12 类合成场景映射、基准原始输出与演示预期见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。

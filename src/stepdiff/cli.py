@@ -18,6 +18,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from . import __version__
+from .report_paths import check_report_paths
 
 if TYPE_CHECKING:
     from .diff.engine import DiffResult
@@ -93,6 +94,11 @@ def compare(
     from .models import IngestError, PolicyError
     from .policy.config import Policy
     from .reporters import write_html_report, write_json_report, write_markdown_report
+
+    try:
+        check_report_paths({"BASE": base, "HEAD": head, "--policy": policy}, json_out, md_out, html_out)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise _abort(f"报告路径无效：{exc}") from exc
 
     started = time.perf_counter()
     try:
