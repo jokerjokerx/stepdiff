@@ -54,6 +54,10 @@ jobs:
           import sys
           from xml.etree import ElementTree
           cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
-          if len(cases) < 2 or any(case.find("skipped") is not None for case in cases):
-              raise SystemExit("Expected both browser scenarios to run; none may be skipped.")
+          required = {"test_rich_viewer_interactions", "test_nochange_and_empty_scene_pages",
+                      "test_keyboard_camera_is_scoped_to_focused_viewport"}
+          if not required.issubset({case.get("name") for case in cases}) or any(
+              case.find("skipped") is not None for case in cases
+          ):
+              raise SystemExit("Expected all required browser scenarios to run; none may be skipped.")
           PY

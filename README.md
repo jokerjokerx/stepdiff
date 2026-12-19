@@ -291,7 +291,7 @@ Markdown 中计数表下的脚注（由 `markdown.py` 生成，与本节一致�
 
 - **单文件、零网络**：内嵌 Three.js（约 0.6 MB）与压缩 JSON；`<script type="application/json">` 携带数据。浏览器用例会拦截并断言没有 `http(s)` 请求（仅本地 file 数据）。
 - **显示内容**：每个提交的装配逐实例渲染三角网格；基准网格为蓝灰对照，当前（Head）网格按表面偏差着色：**绿（无偏差）→ 黄（达到容差）→ 红（最大偏差）**；新增零件单独着色；没有表面偏差结果的零件按基础配色显示（不套用热力图）。默认开启“仅显示变化零件”（页面模板中复选框默认勾选，无差异时脚本会自动取消勾选），并提供“偏差热力图（绿 → 黄 → 红）”开关与叠加模式下拉：`叠加对比`、`仅当前 (Head)`、`仅基准 (Base)`。零件表配合 `仅变化零件` 过滤，列表行显示状态/匹配徽标；点击零件行只显示并聚焦该零件，`显示全部` 复位。页面 HUD 显示可见记录/网格总数、统计文案与差异提示。
-- **交互**：左键拖拽旋转，右键或 Shift+左键平移，滚轮缩放，双击重置视角（重置为整个场景适配）。顶部还显示当前选中零件。
+- **交互**：拖动旋转，右键或 Shift+拖动平移，滚轮缩放，双击适应当前可见零件。也可以只用键盘：用 Tab 选中侧栏零件，Enter 单独查看；Tab 到三维视图后，方向键旋转，Shift+方向键平移，+ / − 缩放，Home 重新适应当前可见零件。Tab 或 Shift+Tab 可离开视图。
 - **空场景 / 无变化**：空模型（例如 `empty_baseline removed`）不渲染几何，HUD 提示 `（报告不含可渲染的几何）`；两个版本完全一致（`has_changes=false`）时自动关闭“仅显示变化零件”开关并展示全部零件，零件表提示 `未检测到零件级几何 / 位置 / 名称变化`；有差异但当前过滤下无可见零件时提示 `无可显示的零件`（仅变化过滤导致时还提示取消勾选）。无 WebGL 时降级到可读的列表/提示（`fallback()` 可查询）。
 - **测试钩子 `window.__stepdiffViewer`**（页面 UI 不依赖，供自动化断言）：`state`（`{selected, onlyChanged, heat, overlayMode}`）、`hasDifferences`、`report`、`view`、`ready()`（就绪等待）/ `webgl()` / `fallback()`（渲染路径/降级查询）、`records()`（每个网格记录 `{id, role, status, visible, transparent, opacity, vertexCount, firstColor, colorSpread}`）、`orbit()`（`{radius, theta, phi, target}`）、`snapshot()`（`{ok, width, height, nonBackgroundPixels, coverage, bounds, meanColor, contextLost}`）。浏览器截图为 `tests/evidence/viewer/` 下 7 张 PNG。
 

@@ -419,6 +419,25 @@ def test_rich_viewer_interactions(viewer_session):
         orbit2 = page.evaluate("window.__stepdiffViewer.orbit()")
         assert orbit2["radius"] < orbit1["radius"], (orbit1, orbit2)
 
+        # Both existing mouse pan gestures and double-click fit still work.
+        for button, shift in (("right", False), ("left", True)):
+            old_target = page.evaluate("window.__stepdiffViewer.orbit().target")
+            page.mouse.move(cx, cy)
+            if shift:
+                page.keyboard.down("Shift")
+            try:
+                page.mouse.down(button=button)
+                page.mouse.move(cx + 40, cy + 30, steps=4)
+                page.mouse.up(button=button)
+            finally:
+                if shift:
+                    page.keyboard.up("Shift")
+            assert page.evaluate("window.__stepdiffViewer.orbit().target") != old_target
+        page.mouse.dblclick(cx, cy)
+        fitted = page.evaluate("window.__stepdiffViewer.orbit()")
+        assert fitted["target"] == orbit0["target"]
+        assert fitted["radius"] == pytest.approx(orbit0["radius"])
+
         assert page.evaluate("window.__stepdiffViewer.fallback().hidden") is True
         assert page_errors == [], page_errors
         assert console_errors == [], console_errors
@@ -503,4 +522,65 @@ def test_nochange_and_empty_scene_pages(viewer_session):
         _shot(page2, "07_empty_scene.png")
     finally:
         page2.close()
+        context.close()
+
+
+def test_keyboard_camera_is_scoped_to_focused_viewport(viewer_session):
+    """Navigate the actual report by Tab, not just by dispatching JS events."""
+    context = viewer_session["browser"].new_context()
+    page, errors, console_errors, requests = _open(context, viewer_session["html"]["rich"])
+    try:
+        keys = page.keyboard
+        canvas = page.locator("#viewport canvas")
+        def orbit():
+            return page.evaluate("window.__stepdiffViewer.orbit()")
+
+        # The last sidebar part is followed by the scene in the normal Tab order.
+        # Enter isolates that part, so Home must refit that selection, not the assembly.
+        last = page.locator("#partList button").last
+        last.focus()
+        keys.press("Enter")
+        selected = last.get_attribute("data-id")
+        assert page.evaluate("window.__stepdiffViewer.state.selected") == selected
+        start = orbit()
+        keys.press("Tab")
+        assert canvas.evaluate("(c) => c === document.activeElement")
+        assert canvas.get_attribute("aria-label")
+        hint = canvas.get_attribute("aria-describedby")
+        assert hint and "Home" in page.locator(f"#{hint}").inner_text()
+
+        keys.press("ArrowRight")
+        keys.press("ArrowUp")
+        rotated = orbit()
+        assert rotated["theta"] != start["theta"] and rotated["phi"] != start["phi"]
+        assert rotated["target"] == start["target"] and rotated["radius"] == start["radius"]
+        keys.press("Shift+ArrowDown")
+        panned = orbit()
+        assert panned["target"] != rotated["target"]
+        assert (panned["theta"], panned["phi"]) == (rotated["theta"], rotated["phi"])
+        keys.press("=")
+        assert orbit()["radius"] < panned["radius"]
+        keys.press("-")
+        assert orbit()["radius"] == pytest.approx(panned["radius"])
+        keys.press("Shift+=")
+        assert orbit()["radius"] < panned["radius"]
+        keys.press("Home")
+        fit = orbit()
+        assert fit["target"] == start["target"] and fit["radius"] == pytest.approx(start["radius"])
+        assert page.evaluate("window.__stepdiffViewer.state.selected") == selected
+
+        # Let the browser/OS keep its modifier shortcuts and let reviewers tab out.
+        page.evaluate("""window.addEventListener('keydown', e => {window.lastPrevented = e.defaultPrevented;});""")
+        keys.press("Control+Home")
+        assert page.evaluate("window.lastPrevented") is False and orbit() == fit
+        keys.press("Shift+Tab")
+        assert last.evaluate("(b) => b === document.activeElement")
+        keys.press("ArrowLeft")
+        assert orbit() == fit
+        keys.press("Tab")
+        keys.press("Tab")
+        assert not canvas.evaluate("(c) => c === document.activeElement")
+        assert not errors and not console_errors
+        assert all(url.startswith("file:") for url in requests)
+    finally:
         context.close()
