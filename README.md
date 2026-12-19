@@ -61,6 +61,7 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | --- | --- |
 | `stepdiff --version` / `stepdiff version` | 打印 `stepdiff 0.1.0`。 |
 | `stepdiff compare BASE HEAD [OPTIONS]` | 比较两个 STEP，生成新的比较报告。 |
+| `stepdiff verify-inputs REPORT.json [--base FILE] [--head FILE]` | 核对显式提供的一侧或两侧输入是否与报告记录的原始文件字节相符。 |
 | `stepdiff export-csv REPORT.json -o changes.csv [--only-gated]` | 把已有 JSON 转成逐实例的变更 CSV，不重新跑 CAD。 |
 | `stepdiff init [DIR] [--force/-f] [--workflow/--no-workflow]` | 在 `DIR`（默认当前目录，必须已存在）写入默认 `.stepdiff.toml`，并默认写入 `.github/workflows/stepdiff.yml`。已存在的文件跳过并提示；`--force` 覆盖；`--no-workflow` 不写工作流。可用 `--workflow` 显式要求（默认即为开启）。 |
 | `stepdiff validate [POLICY]` | 校验指定策略；省略 `POLICY` 时校验内置默认策略。只校验，不比较。 |
@@ -75,7 +76,7 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | `--allow-fail` | 即使门禁失败也返回 0；报告内容仍如实标记 `fail`（不掩盖门禁结果）。 |
 | `--quiet, -q` | 不打印终端摘要；成功解析时也不打印 OCP 的成功日志（解析器自身写到 stderr 的错误信息不受此控制）。 |
 
-退出码约定：
+`compare` 的退出码约定：
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -84,6 +85,20 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | `3` | 输入错误（缺少文件、空文件、无法解析）、策略非法、写入报告失败，或其他未预期操作错误。 |
 
 `empty_baseline` 支持 `--policy/-p`、`--json`、`--md`、`--html`、`--quiet`，**没有** `--allow-fail`；退出码同样为 0 / 2 / 3。成功路径中，`compare` 会把 STEP 读取包在静默上下文中（只屏蔽 OCP 信息级日志，警告仍可见）；`--quiet` 实测对有效输入产生的 stdout/stderr 为空（由 `tests/test_ingest_perf.py::test_cli_compare_quiet_stdout_is_clean` 断言）。
+
+### 确认收到的 STEP 是报告里那一版
+
+供应商把两版文件都叫 `assembly.step`，或同事只发来了一个改过名的附件？不用重跑几何，拿 CI 的 `report.json` 和手边的文件即可核对：
+
+```sh
+python -m stepdiff verify-inputs examples/demo/report.json --base examples/demo/base.step --head examples/demo/head.step
+# 只有新版文件时，只核对 head；base 会显示 NOT CHECKED
+python -m stepdiff verify-inputs examples/demo/report.json --head examples/demo/head.step
+```
+
+每一侧都会得到 `MATCH`（字节相同）或 `MISMATCH`（不符，并给出报告中与实际文件的完整 SHA-256）。如果拿反了且另一侧的摘要吻合，也会标明。**退出 0** 表示所有指定侧吻合；**1** 表示有不符；**3** 表示输入不可读、报告没有可用的字节摘要或未指定待核对文件。对新增/删除的单边报告，只传实际存在的那一侧。
+
+命令只读取你在命令行指定的路径，不使用报告内记录的旧路径，也不写入文件。它核对的是**相对于这份报告的精确字节**，不能证明报告来源、几何等价或门禁通过。仓库示例就是“文件均 MATCH，但原几何门禁 FAIL”。
 
 ### 在 Excel 复核 CI 变更（不用原 STEP 文件）
 
