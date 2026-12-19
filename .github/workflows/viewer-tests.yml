@@ -1,0 +1,59 @@
+name: Offline 3D viewer
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/viewer-tests.yml'
+      - 'src/stepdiff/reporters/html_report.py'
+      - 'src/stepdiff/reporters/assets/**'
+      - 'src/stepdiff/diff/meshing.py'
+      - 'src/stepdiff/diff/surface.py'
+      - 'tests/test_viewer_browser.py'
+      - 'tests/stepgen.py'
+      - 'pyproject.toml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/viewer-tests.yml'
+      - 'src/stepdiff/reporters/html_report.py'
+      - 'src/stepdiff/reporters/assets/**'
+      - 'src/stepdiff/diff/meshing.py'
+      - 'src/stepdiff/diff/surface.py'
+      - 'tests/test_viewer_browser.py'
+      - 'tests/stepgen.py'
+      - 'pyproject.toml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viewer-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webgl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Install project, test dependencies and browser driver
+        run: python -m pip install '.[test]' 'playwright==1.64.1'
+      - name: Exercise the offline viewer in the runner's headless Chrome
+        run: |
+          export STEPDIFF_BROWSER="$(command -v google-chrome)"
+          "$STEPDIFF_BROWSER" --version
+          python -m pytest -q -rs tests/test_viewer_browser.py --junitxml="$RUNNER_TEMP/viewer.xml"
+          # Optional local skips must never make this dedicated browser job green.
+          python - "$RUNNER_TEMP/viewer.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+          cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+          if len(cases) < 2 or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("Expected both browser scenarios to run; none may be skipped.")
+          PY
