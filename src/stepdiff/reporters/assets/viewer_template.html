@@ -177,7 +177,7 @@
           <button id="showAllBtn" class="btn" type="button">显示全部</button>
         </div>
         <div class="opts">
-          <label><input type="checkbox" id="onlyChanged" checked> 仅显示变化零件</label>
+          <label><input type="checkbox" id="onlyChanged" checked> 仅显示变化或门禁阻断</label>
           <label><input type="checkbox" id="heatToggle" checked> 偏差热力图（绿 → 黄 → 红）</label>
           <label class="sel"><span>叠加显示</span>
             <select id="overlayMode">
@@ -259,6 +259,16 @@
     // "only changed" filter off, otherwise the 3D view would open empty.
     var HAS_DIFFERENCES = VIEW.parts.some(function (e) { return e.status !== 'unchanged'; });
     var state = { selected: null, onlyChanged: HAS_DIFFERENCES, heat: true, overlayMode: 'overlay' };
+
+    function isGateOnly(entry) {
+      return entry.status === 'unchanged' && (entry.gate_reasons || []).length > 0;
+    }
+    function isReviewable(entry) {
+      return entry.status !== 'unchanged' || isGateOnly(entry);
+    }
+    function reviewRank(entry) {
+      return isGateOnly(entry) ? -1 : (STATUS[entry.status] || STATUS.unchanged).rank;
+    }
 
     function $(id) { return document.getElementById(id); }
     function esc(v) {
@@ -350,8 +360,8 @@
     function fillTables() {
       var rows = [];
       (REPORT.parts || []).forEach(function (p) {
-        if (p.status === 'unchanged') { return; }
-        rows.push({ kind: 'part', part: p, rank: (STATUS[p.status] || STATUS.unchanged).rank, id: p.id, key: String(p.id) });
+        if (!isReviewable(p)) { return; }
+        rows.push({ kind: 'part', part: p, rank: reviewRank(p), id: p.id, key: String(p.id) });
       });
       (REPORT.added || []).forEach(function (it) {
         rows.push({ kind: 'added', item: it, rank: STATUS.added.rank, id: it.path, key: String(it.path) });
@@ -386,6 +396,9 @@
           }
           var p = row.part;
           var st = STATUS[p.status] || STATUS.unchanged;
+          var gateOnly = isGateOnly(p);
+          var change = gateOnly ? '<span class="tag-bad">门禁阻断</span>' : esc(flagText(p));
+          var detail = gateOnly ? p.gate_reasons.join('；') : cellMetricText(p);
           var m = p.metrics || {};
           var volCh = (m.volume || {}).channels ? m.volume.channels[0] : null;
           var s = p.surface || {};
@@ -397,10 +410,10 @@
           return '<tr class="clickable" data-id="' + esc(p.id) + '">' +
             '<td>' + nameCell + '</td>' +
             '<td class="mono">' + esc(p.head_path) + '</td>' +
-            '<td class="nowrap">' + esc(flagText(p)) + '</td>' +
+            '<td class="nowrap">' + change + '</td>' +
             '<td class="nowrap"><span class="tag-ok">' + esc(p.match_method) + '</span> <span class="dim">' + fmt(p.match_confidence, 2) + '</span></td>' +
             '<td>' + exceeded + '</td>' +
-            '<td>' + esc(cellMetricText(p)) + '</td>' +
+            '<td>' + esc(detail) + '</td>' +
             '<td class="num">' + haus + '</td>' +
             '<td class="num">' + vol + '</td>' +
             '</tr>';
@@ -437,10 +450,9 @@
       var list = VIEW.parts.filter(function (e) {
         // Keep the current selection visible so the active highlight never
         // points at an entry that vanished from the list.
-        return !state.onlyChanged || e.status !== 'unchanged' || e.id === state.selected;
+        return !state.onlyChanged || isReviewable(e) || e.id === state.selected;
       }).sort(function (a, b) {
-        var ra = (STATUS[a.status] || STATUS.unchanged).rank, rb = (STATUS[b.status] || STATUS.unchanged).rank;
-        return ra - rb || String(a.id).localeCompare(String(b.id));
+        return reviewRank(a) - reviewRank(b) || String(a.id).localeCompare(String(b.id));
       });
       $('partList').innerHTML = list.map(function (e) {
         var st = STATUS[e.status] || STATUS.unchanged;
@@ -448,9 +460,9 @@
         return '<button type="button" class="part-item" data-id="' + esc(e.id) + '">' +
           '<span class="dot" style="background:' + st.hex + '"></span>' +
           '<span class="text"><b>' + esc(e.name) + '</b><small>' + esc(meta) + '</small></span>' +
-          '<span class="badge">' + st.label + '</span></button>';
+          '<span class="badge">' + (isGateOnly(e) ? '门禁阻断' : st.label) + '</span></button>';
       }).join('') || '<div class="empty">' +
-        (state.onlyChanged ? '没有变化零件；取消勾选「仅显示变化零件」查看全部' : '无可显示的零件') + '</div>';
+        (state.onlyChanged ? '没有变化或阻断的零件；取消勾选「仅显示变化或门禁阻断」查看全部' : '无可显示的零件') + '</div>';
       Array.prototype.forEach.call($('partList').querySelectorAll('.part-item'), function (btn) {
         btn.addEventListener('click', function () {
           var id = btn.getAttribute('data-id');
@@ -588,7 +600,7 @@
     function recVisible(rec) {
       var e = rec.entry;
       if (state.selected) { return e.id === state.selected && roleVisible(rec); }
-      if (state.onlyChanged && e.status === 'unchanged') { return false; }
+      if (state.onlyChanged && !isReviewable(e)) { return false; }
       return roleVisible(rec);
     }
     function heatRgb(t, tolFrac) {
@@ -656,7 +668,12 @@
             sideHint = '该零件只存在于基线 Base。切换到「仅基线 Base」或「叠加」查看。';
           }
         }
-        hud.innerHTML = '<span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(e.name) + '</b> · ' + st.label +
+        var gateOnly = isGateOnly(e);
+        var label = gateOnly ? '<span class="warn">门禁阻断</span>' : st.label;
+        if (gateOnly && renderer && !vis.length) {
+          extra += ' · <span class="warn">当前视图没有可渲染的网格；原因见零件对比。</span>';
+        }
+        hud.innerHTML = '<span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(e.name) + '</b> · ' + label +
           ' · <code>' + esc(e.path || e.id) + '</code>' + extra + bad +
           (sideHint ? ' · <span class="warn missing-side">' + esc(sideHint) + '</span>' : '');
         $('legMin').textContent = '0';
@@ -666,7 +683,7 @@
         $('legCap').textContent = '当前零件 ' + e.name + '：顶点颜色按本零件容差（黄）与最大顶点偏差（红）归一；仅变更零件着色。';
       } else {
         var hint = !records.length ? '（报告不含可渲染的几何）'
-          : (vis.length ? '' : '（当前筛选下没有可见零件，请取消「仅显示变化零件」）');
+          : (vis.length ? '' : '（当前筛选下没有可见零件，请取消「仅显示变化或门禁阻断」）');
         hud.innerHTML = '装配体总览 · 可见零件 <b>' + vis.length + '</b> / ' + records.length + ' 个网格 ' + (hint ? '<span class="warn">' + hint + '</span>' : '');
         $('legMin').textContent = '0';
         $('legMid').textContent = '容差';
