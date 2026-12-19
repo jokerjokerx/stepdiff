@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 从已有的 schema 1.0 JSON 报告导出零件变更清单：`stepdiff export-csv report.json -o changes.csv`。每个变更实例一行，含变更类型、前后路径与门禁原因；`--only-gated` 只列阻断项。不需要原 STEP，不重新计算几何或判定门禁。CSV 使用 UTF-8 BOM，拒绝覆盖现有文件。成功导出的退出码为 **0**，不代表原比较通过；`compare` 原有的 **0 / 2 / 3** 约定不变。（[#3](https://github.com/jokerjokerx/stepdiff/pull/3)）
+- `stepdiff verify-inputs report.json --base old.step --head new.step` 核对给定文件的原始字节与存档报告是否一致。可只核对一侧；指定侧均匹配时退出 **0**，不匹配为 **1**，无法核对为 **3**。它不读取报告中的旧路径，不验证报告出处，也不重新判断几何门禁。（[#4](https://github.com/jokerjokerx/stepdiff/pull/4)）
+
+### Fixed
+
+- `compare` 和 `empty_baseline` 的报告路径与 STEP 输入、策略文件或另一份报告冲突时，退出 **3**，不写任何报告；链接指向同一文件也会被识别。仍可将同一模型与自身比较，以及覆盖独立的旧报告。（[#1](https://github.com/jokerjokerx/stepdiff/pull/1)）
+
+### Testing
+
+- Ubuntu 24.04 / Python 3.12 的包测试现在独立于 CAD 审阅流程运行，检查安装后的 CLI 和 Python 测试；`.[test]` 补齐 PyYAML。（[#1](https://github.com/jokerjokerx/stepdiff/pull/1)、[#2](https://github.com/jokerjokerx/stepdiff/pull/2)）
+- [#3](https://github.com/jokerjokerx/stepdiff/pull/3) 的演示报告导出 4 行变更，仅列阻断项时为 1 行。[#4](https://github.com/jokerjokerx/stepdiff/pull/4) 的完整套件 **131 通过，2 跳过**（可选的 3D 浏览器测试，并非已验证浏览器兼容）。
+
 ## [0.1.0] - 2026-12-17
 
 首个公开版本（stepdiff 0.1.0，MIT 许可，Python >= 3.11）。
