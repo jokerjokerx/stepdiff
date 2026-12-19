@@ -168,12 +168,15 @@ def test_html_pass_report_embeds_unchanged_payload(built):
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
-def test_cli_version():
-    res = runner.invoke(app, ["--version"])
-    assert res.exit_code == 0
-    assert "stepdiff" in res.output
-    res2 = runner.invoke(app, ["version"])
-    assert res2.exit_code == 0 and "stepdiff" in res2.output
+def test_cli_version_matches_project_metadata(project_root):
+    import tomllib
+
+    with (project_root / "pyproject.toml").open("rb") as source:
+        version = tomllib.load(source)["project"]["version"]
+    for flag in ("--version", "version"):
+        result = runner.invoke(app, [flag])
+        assert result.exit_code == 0
+        assert result.output.strip() == f"stepdiff {version}"
 
 
 def test_cli_compare_exit_codes_and_outputs(built, tmp_path):

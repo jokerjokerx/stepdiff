@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-以下是 `main` 上的变化；已发布的 `v0.1.0` 和 Action 标签 `@v1` 均未更新。
+暂无未发布变更。
+
+## [0.2.0] - 2026-12-19
+
+本版发布在 GitHub Releases，不发布到 PyPI。报告 schema 仍为 `1.0`，`compare` 退出码仍为 **0 / 2 / 3**（通过 / 策略门禁失败 / 错误）。旧 `v0.1.0` 和 Action 标签 `@v1` 不会移动；在现有 CAD 库中更新模板前先比对内容，普通 `init` 不覆盖已有文件。
 
 ### Added
 
@@ -24,12 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `compare` 和 `empty_baseline` 的报告路径与 STEP 输入、策略文件或另一份报告冲突时，退出 **3**，不写任何报告；链接指向同一文件也会被识别。仍可将同一模型与自身比较，以及覆盖独立的旧报告。（[#1](https://github.com/jokerjokerx/stepdiff/pull/1)）
+- 两种比较命令会在替换旧报告前检查所有目标并暂存全部输出。目标不合法或暂存失败时保留已有报告；最终按文件逐个替换，不是跨文件原子事务。（[#17](https://github.com/jokerjokerx/stepdiff/pull/17)）
 - Windows 的默认重定向输出可正确显示中文 CLI 帮助；Git 换行转换不会再改写随库演示 STEP，因而不会让未动过的样例误报字节不匹配。（[#5](https://github.com/jokerjokerx/stepdiff/pull/5)）
 
 ### Testing
 
 - 包安装和 CLI 测试覆盖 Ubuntu 24.04 与 Windows Server 2025 的 Python 3.12；另用 Python 3.11 在只含 CAD 输入的调用目录运行真正的 composite Action，检查门禁状态和三类报告。（[#2](https://github.com/jokerjokerx/stepdiff/pull/2)、[#5](https://github.com/jokerjokerx/stepdiff/pull/5)、[验证记录](https://github.com/jokerjokerx/stepdiff/actions/runs/50444339647)）
 - 专用 Ubuntu 无头 Chrome 用软件 WebGL 打开本地 HTML；验证实际画面、鼠标与键盘操作、无变更及空几何场景。该任务不能靠跳过用例通过，不代表所有显卡或浏览器兼容。（[#8](https://github.com/jokerjokerx/stepdiff/pull/8)、[验证记录](https://github.com/jokerjokerx/stepdiff/actions/runs/50443683364)）
+
+- [合成装配审阅矩阵](docs/review-matrix.md) 记录 11 个可复现配置及同形件身份的已知边界，不作为第三方 CAD 或实物适配的验证。（[#16](https://github.com/jokerjokerx/stepdiff/pull/16)）
 
 ## [0.1.0] - 2026-12-17
 
@@ -57,5 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **实测环境有限**：仅 Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1；Python 3.11、ubuntu-latest / GitHub Actions runner 与真实 GitHub Actions 工作流均未实跑。
 - L2 同形歧义、手性签名对无顶点形状退化等更多细节见 `README.md` 与 `docs/VERIFICATION.md`。
 
-[Unreleased]: https://github.com/jokerjokerx/stepdiff/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jokerjokerx/stepdiff/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jokerjokerx/stepdiff/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jokerjokerx/stepdiff/releases/tag/v0.1.0
