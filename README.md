@@ -315,6 +315,17 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 普通 CAD 仓库建议使用本节的 `stepdiff init` 模板：从 PR 差异中找出 STEP 文件再逐个比较，无需发布 Python 包。根目录的 [composite Action](action.yml) 则在调用方指定两份文件时逐次比较，不负责发现变更文件。当前源码的 composite 从 GitHub 检出的 Action 目录安装引擎，不在调用方目录执行 `pip install .`，也不从 PyPI 查找名为 `stepdiff` 的包（其依赖仍需安装）。固定 `uses:` 的已审阅完整提交 SHA 来选择实现；旧 `@v1` 不包含该修复，仍尝试从 PyPI 安装同名包，不是这条源码安装路径。可选 `stepdiff-version` 现在仅断言检出包的版本号是否精确匹配，不再从 PyPI 选择另一个版本。不需要评论时使用只读 `contents: read`，并设 `post-comment: 'false'`。
 
+**固定提交示例（报告和门禁，不发评论）**：在 job 级设定 `permissions: { contents: read }`，并先检出调用方仓库。下面是一个工作流步骤，假设调用方已准备好 `cad/base.step` 和 `cad/head.step`；将路径改成自己的文件即可。这个完整 SHA 包含源码安装修复，不等同于旧 `@v1`。
+
+```yaml
+- uses: jokerjokerx/stepdiff@824da1e8a0f8308d5c8ba122fccedb5dc0a2e2a7
+  with:
+    working-directory: cad
+    base: base.step
+    head: head.step
+    post-comment: 'false'
+```
+
 模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；本仓库自测工作流仅安装引擎这一行不同（测试锁定其余内容一致）。几何分析和评论发布是**两个独立任务**。分支保护应选择 `STEP geometry & BOM diff` 门禁，不以是否出现评论判定成功。
 
 **触发**：`pull_request` 的 `opened`、`synchronize`、`reopened`、`ready_for_review`，路径过滤 `**/*.step`、`**/*.stp`（以及 `Step`/`Stp`/`STEP`/`STP` 大小写变体）、`.stepdiff.toml`、`.github/workflows/stepdiff.yml`。几何任务只有 `contents: read`；仅同仓库普通 PR 的评论任务申请 `pull-requests: write`，不申请 Issues 写权限。并发按 PR 号分组并 `cancel-in-progress: true`。
