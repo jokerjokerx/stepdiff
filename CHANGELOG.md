@@ -7,19 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+以下是 `main` 上的变化；已发布的 `v0.1.0` 和 Action 标签 `@v1` 均未更新。
+
 ### Added
 
 - 从已有的 schema 1.0 JSON 报告导出零件变更清单：`stepdiff export-csv report.json -o changes.csv`。每个变更实例一行，含变更类型、前后路径与门禁原因；`--only-gated` 只列阻断项。不需要原 STEP，不重新计算几何或判定门禁。CSV 使用 UTF-8 BOM，拒绝覆盖现有文件。成功导出的退出码为 **0**，不代表原比较通过；`compare` 原有的 **0 / 2 / 3** 约定不变。（[#3](https://github.com/jokerjokerx/stepdiff/pull/3)）
 - `stepdiff verify-inputs report.json --base old.step --head new.step` 核对给定文件的原始字节与存档报告是否一致。可只核对一侧；指定侧均匹配时退出 **0**，不匹配为 **1**，无法核对为 **3**。它不读取报告中的旧路径，不验证报告出处，也不重新判断几何门禁。（[#4](https://github.com/jokerjokerx/stepdiff/pull/4)）
+- 完整源码中的 `python review.py` 提供同一套 `export-csv` 和 `verify-inputs`：只用 Python 3.11+ 标准库，无需 pip 或 CAD 内核。它审阅已有报告，不能生成新的几何比较。（[#7](https://github.com/jokerjokerx/stepdiff/pull/7)）
+- 离线 3D 报告支持键盘审阅：Tab 聚焦视图后，方向键旋转、Shift+方向键平移、+/− 缩放、Home 适应当前可见零件，Tab 可离开。README 首屏可[直接打开齿轮箱示例](https://jokerjokerx.github.io/stepdiff/examples/demo/diff_3d.html)，也保留离线 ZIP 入口。（[#9](https://github.com/jokerjokerx/stepdiff/pull/9)、[#13](https://github.com/jokerjokerx/stepdiff/pull/13)、[#14](https://github.com/jokerjokerx/stepdiff/pull/14)）
+
+### Changed
+
+- `stepdiff init` 生成的工作流将只读几何比较与发布评论分为两个任务；同仓 PR 可发布评论，fork PR 从 Actions 查看报告。普通 CAD 仓库无需 Python 打包文件，新模板从固定的官方发行提交安装引擎。普通 `init` 不覆盖已有模板。（[#11](https://github.com/jokerjokerx/stepdiff/pull/11)、[#12](https://github.com/jokerjokerx/stepdiff/pull/12)）
+- **Composite Action 的兼容性变化**：从所选 Action 提交安装引擎，不再从 PyPI 安装同名包。`stepdiff-version` 从“另选发行版本”改为“精确核对该提交的包版本”；应以调用方的 `uses:` 完整提交 SHA 选择实现。旧 `@v1` 不含此修复，见 [README 固定版本示例](README.md#github-actions-工作流)。（[#14](https://github.com/jokerjokerx/stepdiff/pull/14)）
 
 ### Fixed
 
 - `compare` 和 `empty_baseline` 的报告路径与 STEP 输入、策略文件或另一份报告冲突时，退出 **3**，不写任何报告；链接指向同一文件也会被识别。仍可将同一模型与自身比较，以及覆盖独立的旧报告。（[#1](https://github.com/jokerjokerx/stepdiff/pull/1)）
+- Windows 的默认重定向输出可正确显示中文 CLI 帮助；Git 换行转换不会再改写随库演示 STEP，因而不会让未动过的样例误报字节不匹配。（[#5](https://github.com/jokerjokerx/stepdiff/pull/5)）
 
 ### Testing
 
-- Ubuntu 24.04 / Python 3.12 的包测试现在独立于 CAD 审阅流程运行，检查安装后的 CLI 和 Python 测试；`.[test]` 补齐 PyYAML。（[#1](https://github.com/jokerjokerx/stepdiff/pull/1)、[#2](https://github.com/jokerjokerx/stepdiff/pull/2)）
-- [#3](https://github.com/jokerjokerx/stepdiff/pull/3) 的演示报告导出 4 行变更，仅列阻断项时为 1 行。[#4](https://github.com/jokerjokerx/stepdiff/pull/4) 的完整套件 **131 通过，2 跳过**（可选的 3D 浏览器测试，并非已验证浏览器兼容）。
+- 包安装和 CLI 测试覆盖 Ubuntu 24.04 与 Windows Server 2025 的 Python 3.12；另用 Python 3.11 在只含 CAD 输入的调用目录运行真正的 composite Action，检查门禁状态和三类报告。（[#2](https://github.com/jokerjokerx/stepdiff/pull/2)、[#5](https://github.com/jokerjokerx/stepdiff/pull/5)、[验证记录](https://github.com/jokerjokerx/stepdiff/actions/runs/50444339647)）
+- 专用 Ubuntu 无头 Chrome 用软件 WebGL 打开本地 HTML；验证实际画面、鼠标与键盘操作、无变更及空几何场景。该任务不能靠跳过用例通过，不代表所有显卡或浏览器兼容。（[#8](https://github.com/jokerjokerx/stepdiff/pull/8)、[验证记录](https://github.com/jokerjokerx/stepdiff/actions/runs/50443683364)）
 
 ## [0.1.0] - 2026-12-17
 
