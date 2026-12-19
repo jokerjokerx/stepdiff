@@ -313,7 +313,7 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 ## GitHub Actions 工作流
 
-普通 CAD 仓库建议使用本节的 `stepdiff init` 模板：有 STEP 变更才运行，无需发布 Python 包。根目录的 [composite Action](action.yml) 则在调用方指定两份文件时逐次比较，不负责发现变更文件。当前源码的 composite 从 GitHub 检出的 Action 目录安装引擎，不在调用方目录执行 `pip install .`，也不从 PyPI 查找名为 `stepdiff` 的包（其依赖仍需安装）。固定 `uses:` 的已审阅完整提交 SHA 来选择实现；旧 `@v1` 不包含该修复，仍尝试从 PyPI 安装同名包，不是这条源码安装路径。可选 `stepdiff-version` 现在仅断言检出包的版本号是否精确匹配，不再从 PyPI 选择另一个版本。不需要评论时使用只读 `contents: read`，并设 `post-comment: 'false'`。
+普通 CAD 仓库建议使用本节的 `stepdiff init` 模板：从 PR 差异中找出 STEP 文件再逐个比较，无需发布 Python 包。根目录的 [composite Action](action.yml) 则在调用方指定两份文件时逐次比较，不负责发现变更文件。当前源码的 composite 从 GitHub 检出的 Action 目录安装引擎，不在调用方目录执行 `pip install .`，也不从 PyPI 查找名为 `stepdiff` 的包（其依赖仍需安装）。固定 `uses:` 的已审阅完整提交 SHA 来选择实现；旧 `@v1` 不包含该修复，仍尝试从 PyPI 安装同名包，不是这条源码安装路径。可选 `stepdiff-version` 现在仅断言检出包的版本号是否精确匹配，不再从 PyPI 选择另一个版本。不需要评论时使用只读 `contents: read`，并设 `post-comment: 'false'`。
 
 模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；本仓库自测工作流仅安装引擎这一行不同（测试锁定其余内容一致）。几何分析和评论发布是**两个独立任务**。分支保护应选择 `STEP geometry & BOM diff` 门禁，不以是否出现评论判定成功。
 
