@@ -311,15 +311,15 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 ## GitHub Actions 工作流
 
-模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；仓库自带一份同内容文件（测试核对两份模板内容一致）。几何分析和评论发布是**两个独立任务**。分支保护应选择 `STEP geometry & BOM diff` 门禁，不以是否出现评论判定成功。
+模板位于 `src/stepdiff/assets/stepdiff.yml`，`stepdiff init` 会把它复制到 `.github/workflows/stepdiff.yml`；本仓库自测工作流仅安装引擎这一行不同（测试锁定其余内容一致）。几何分析和评论发布是**两个独立任务**。分支保护应选择 `STEP geometry & BOM diff` 门禁，不以是否出现评论判定成功。
 
 **触发**：`pull_request` 的 `opened`、`synchronize`、`reopened`、`ready_for_review`，路径过滤 `**/*.step`、`**/*.stp`（以及 `Step`/`Stp`/`STEP`/`STP` 大小写变体）、`.stepdiff.toml`、`.github/workflows/stepdiff.yml`。几何任务只有 `contents: read`；仅同仓库普通 PR 的评论任务申请 `pull-requests: write`，不申请 Issues 写权限。并发按 PR 号分组并 `cancel-in-progress: true`。
 
 **步骤**：
 
-1. `actions/checkout@v5` 检出 PR head（`github.event.pull_request.head.sha`，`fetch-depth: 0`，`persist-credentials: false`），随后以 `git fetch` 拉取 `origin` 的 base 分支（`github.base_ref`），用于读取 base 版本文件。
-2. `actions/setup-python@v6` 安装 Python 3.11；`pip install .` 安装项目（不安装测试依赖；不需要 OCP 之外的额外包）。
-3. **Run STEP diff**（bash）：`git diff --name-status -z -M100% --diff-filter=ACMRD origin/$BASE...HEAD` 列出变更文件（三点范围 = 相对合并基线的 PR 差异；`-M100%` 只把**字节完全相同**的重命名折叠为 `R`，改名且修改的文件仍拆成 `D` + `A` 并按策略分别判定）；只处理扩展名为 `.step` / `.stp` 的文件（大小写不敏感），其他计入 skipped。
+1. `actions/checkout@v5` 检出本次事件的 PR head（`fetch-depth: 0`，`persist-credentials: false`）。直接用本地已有的事件 base/head 提交求共同祖先，不在移除凭证后再次拉取远端。提交缺失、无共同祖先或检出的 head 不符会报告错误，而不是当成无变更。私有仓库仍需允许 GitHub 自己的 checkout 读取仓库。
+2. 下游 CAD 仓库无需 `pyproject.toml`、`setup.py`、`requirements.txt` 或自带引擎。生成的工作流用 Python 3.11，从公开的官方 [v0.1.0 源码提交](https://github.com/jokerjokerx/stepdiff/commit/934e09ecf1edbbacb0bc58828ae1e1c4e52f6c03) 安装；固定完整 SHA，不执行 CAD 项目自身的 Python 安装。此处使用该发行版已有的 `compare` 及单边报告功能，不依赖后来的离线审阅命令。本仓库自身则有意安装本次 checkout 的源码来测试它。两者均不要求仓库提供 pip 缓存清单；依赖仍由 pip 解析，并非整套依赖的锁文件。
+3. **Run STEP diff**（bash）：从上面求得的共同祖先到事件 head，用 `git diff --name-status -z -M100% --diff-filter=ACMRD` 列出变更，并从**同一个祖先**提取旧文件。这样主分支在 PR 提出后继续前进也不会换掉比较基准。`-M100%` 只把字节完全相同的改名识别为 `R`，改名且修改的文件仍拆成 `D` + `A`；仅处理 STEP/STP，忽略大小写。
    - `A`：`empty_baseline added <head>`；`D`：`empty_baseline removed <base>`；`M` / 配对后的 `R`：`compare <base> <head>`；
    - 策略优先用仓库根的 `.stepdiff.toml`（存在时），否则用内置默认策略；
    - 每个文件输出 `stepdiff-out/<安全名>_<表示提交 sha1 前 8 位>.{json,md,html}`，以 `--quiet` 运行；
@@ -329,6 +329,8 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 4. 几何任务保留 `stepdiff-reports` 工件 14 天，只包含顶层 Markdown、JSON 和 HTML 报告，不包含临时 CAD 输入文件。
 5. 几何门禁仍按原退出码判定。即使几何门禁未通过，已有报告仍可用于查看原因。
 6. 同仓库普通 PR 另起评论任务：只下载**本次运行**的固定工件，不检出或运行 PR 代码；只把 `pr_comment.md` 当 Markdown 读取。评论过长时截断并附运行链接。任务只更新 github-actions 机器人自己发过、以报告标记开头的评论；没有就新建。评论发布状态不会覆盖几何门禁。
+
+**升级已有模板**：已经发布的 v0.1.0 安装包仍会生成当时的旧模板；新默认来自包含此修复的源码/后续发行版。已有工作流不会被普通 `init` 覆盖。要采用更新，可以只比对并复制[下游工作流模板](src/stepdiff/assets/stepdiff.yml)，保留自定义 `.stepdiff.toml` 和仓库设置；不要无审阅地用 `init --force` 同时覆盖策略。将来升级引擎时由维护者审核新官方发行提交，替换安装行中的完整 SHA，先用已知应通过/应阻断的样例复验，再合并。不要从 PR 的配置文件自动选择安装版本。
 
 **Fork 和 Dependabot**：保留 Action 摘要、可下载报告和几何门禁；不启动带评论写权限的任务，无需给 fork 开写权限，也无需 `pull_request_target`。修改工作流本身仍应由维护者审阅。
 
@@ -428,7 +430,7 @@ python benchmarks\bench_200_parts.py
 ├── docs/
 │   ├── VERIFICATION.md              # 环境 / pytest / 12 场景 / 基准 / 证据 / 演示预期 / 未验证项
 │   └── verification/                # pytest_final.txt, bench_200_parts_final.txt, demo_compare_output.txt
-└── .github/workflows/stepdiff.yml   # 与 src/stepdiff/assets/stepdiff.yml 字节一致
+└── .github/workflows/stepdiff.yml   # 本仓库安装 checkout 源码；下游模板固定官方发行提交
 ```
 
 ## 演示与文档
