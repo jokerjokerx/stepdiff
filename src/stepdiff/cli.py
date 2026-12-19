@@ -331,6 +331,9 @@ def _print_summary(result: "DiffResult", written: list[tuple[str, Path]], elapse
 
 
 def main() -> None:
+    from .console_streams import configure_windows_pipes
+
+    configure_windows_pipes()
     app()
 
 
