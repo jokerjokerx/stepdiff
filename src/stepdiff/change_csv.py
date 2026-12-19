@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import re
 from pathlib import Path
 from typing import TypeVar
 
-from . import SCHEMA_VERSION, TOOL_NAME
+from .saved_report import load_saved_report
 
 _T = TypeVar("_T")
 _FORMULA_PREFIX = re.compile(r"^[\s\ufeff]*[=+\-@＝＋－＠]")
@@ -39,11 +38,6 @@ def _sheet_text(value: str) -> str:
 
 
 def _change_rows(report):
-    if not isinstance(report, dict) or report.get("schema_version") != SCHEMA_VERSION:
-        raise ValueError(f"expected STEP-Diff report schema {SCHEMA_VERSION}")
-    if _field(report, "tool", dict, "report").get("name") != TOOL_NAME:
-        raise ValueError("expected a STEP-Diff report")
-
     for group in ("parts", "added", "removed"):
         for i, item in enumerate(_field(report, group, list, "report")):
             at = f"{group}[{i}]"
@@ -69,7 +63,7 @@ def _change_rows(report):
 
 
 def export_changes(report_path: Path, out_path: Path, only_gated: bool = False) -> int:
-    report = json.loads(report_path.read_text(encoding="utf-8-sig"))
+    report = load_saved_report(report_path)
     # Validate all rows before creating output. The original JSON remains canonical.
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)

@@ -2,6 +2,7 @@
 
 Exit codes:
     0  gate passed (changes within policy, or no changes)
+    1  verify-inputs found a byte mismatch
     2  gate failed (at least one policy violation)
     3  input / policy / I/O error
 """
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from .diff.engine import DiffResult
 
 EXIT_OK = 0
+EXIT_INPUT_MISMATCH = 1
 EXIT_GATE_FAILED = 2
 EXIT_ERROR = 3
 
@@ -134,6 +136,33 @@ def compare(
 
     failed = result.failed and not allow_fail
     raise typer.Exit(code=EXIT_GATE_FAILED if failed else EXIT_OK)
+
+
+@app.command("verify-inputs")
+def verify_inputs(
+    report: Path = typer.Argument(..., help="已保存的 STEP-Diff report.json。"),
+    base: Optional[Path] = typer.Option(None, "--base", help="要核对的本地基线文件。"),
+    head: Optional[Path] = typer.Option(None, "--head", help="要核对的本地新版文件。"),
+) -> None:
+    """核对本地文件字节是否与报告记录相同（至少指定一侧，不重新比较几何）。"""
+    from .saved_report import check_inputs
+
+    try:
+        checks = check_inputs(report, base, head)
+    except (OSError, ValueError) as exc:
+        raise _abort(str(exc)) from exc
+    for check in checks:
+        match = check.actual == check.expected
+        typer.echo(f"{check.side}: {'MATCH' if match else 'MISMATCH'}  {str(check.path)!r}")
+        if not match:
+            typer.echo(f"  expected SHA-256: {check.expected}")
+            typer.echo(f"  actual   SHA-256: {check.actual}")
+            if check.matches_other_side:
+                typer.echo(f"  matches report.{check.matches_other_side} instead")
+    if base is None or head is None:
+        typer.echo(f"{'base' if base is None else 'head'}: NOT CHECKED")
+    if any(c.actual != c.expected for c in checks):
+        raise typer.Exit(code=EXIT_INPUT_MISMATCH)
 
 
 @app.command("export-csv")
