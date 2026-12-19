@@ -646,3 +646,81 @@ def test_recorded_pages_demo_has_selection_hint(viewer_session, project_root, wi
         assert all(url.startswith("file:") for url in requests)
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["only-blocker", "with-allowed-bom"])
+@pytest.mark.parametrize("missing_mesh", [False, True], ids=["mesh", "no-mesh"])
+def test_gate_blocker_is_reviewable_even_without_a_geometry_change(viewer_session, tmp_path, monkeypatch, mixed, missing_mesh):
+    from stepdiff.diff import engine
+    from stepdiff.models import IngestError, StepDiffError
+    from stepdiff.reporters import html_report
+
+    base_nodes = [Node("Blocked", make_box(dx=80.0)),
+                  Node("Reference", make_box(dx=30), loc=loc_translate(100, 0, 0))]
+    head_nodes = [Node("Blocked", make_box(dx=80.002)),
+                  Node("Reference", make_box(dx=30), loc=loc_translate(100, 0, 0))]
+    if mixed:
+        head_nodes.append(Node("NewSpacer", make_box(dx=6, dy=7, dz=8), loc=loc_translate(150, 0, 0)))
+    base = ingest_step(emit_step(tmp_path / "base.step", base_nodes))
+    head = ingest_step(emit_step(tmp_path / "head.step", head_nodes))
+    policy = Policy.load(None)
+    policy.gate.allow_added = ["NewSpacer"]
+    compare_surfaces = engine.compare_surfaces
+
+    def unavailable(base_proto, head_proto, policy):
+        if base_proto.name == "Blocked":
+            raise StepDiffError("synthetic measured-evidence loss")
+        return compare_surfaces(base_proto, head_proto, policy)
+
+    with monkeypatch.context() as faults:
+        faults.setattr(engine, "compare_surfaces", unavailable)
+        result = compare_models(base, head, policy)
+    blocked = next(p for p in result.report["parts"] if p["name"] == "Blocked")
+    assert result.exit_code == 2 and blocked["status"] == "unchanged"
+    assert result.report["summary"]["gate"]["failed_count"] == 1
+    assert "synthetic measured-evidence loss" in blocked["gate_reasons"][0]
+    original_report = render_json(result)
+    output = tmp_path / "report.html"
+
+    def unavailable_mesh(proto, policy):
+        if proto.name == "Blocked":
+            raise IngestError("synthetic absent render mesh")
+        return mesh_for_prototype(proto, policy)
+
+    with monkeypatch.context() as faults:
+        mesh_for_prototype = html_report.mesh_for_prototype
+        if missing_mesh:
+            faults.setattr(html_report, "mesh_for_prototype", unavailable_mesh)
+        write_html_report(result, output)
+    assert render_json(result) == original_report
+
+    context = viewer_session["browser"].new_context()
+    page, errors, console_errors, requests = _open(context, output)
+    try:
+        row = page.locator('#partsBody tr[data-id="TopAsm/Blocked"]')
+        assert row.count() == 1
+        assert "门禁阻断" in row.inner_text() and "synthetic measured-evidence loss" in row.inner_text()
+        filtered = page.locator("#onlyChanged")
+        assert filtered.is_checked() == mixed
+        filtered.check()
+        sidebar = page.locator("#partList")
+        assert "Blocked" in sidebar.inner_text() and "门禁阻断" in sidebar.inner_text()
+        assert "Reference" not in sidebar.inner_text()
+        if mixed:
+            assert "NewSpacer" in sidebar.inner_text()
+            assert "规则允许" in page.locator('#partsBody tr[data-id="TopAsm/NewSpacer"]').inner_text()
+        row.click()
+        hud = page.locator("#hudTop").inner_text()
+        assert "Blocked" in hud and "门禁阻断" in hud
+        assert "未变化" not in hud
+        if missing_mesh:
+            assert "没有可渲染的网格" in hud
+            assert _visible(page) == []
+            assert page.evaluate("window.__stepdiffViewer.snapshot().nonBackgroundPixels") == 0
+        else:
+            assert _visible(page) == ["TopAsm/Blocked@head"]
+            assert page.evaluate("window.__stepdiffViewer.snapshot().nonBackgroundPixels") > 10
+        assert not errors and not console_errors
+        assert all(url.startswith("file:") for url in requests)
+    finally:
+        context.close()
