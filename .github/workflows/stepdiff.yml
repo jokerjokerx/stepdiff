@@ -21,8 +21,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
 
 concurrency:
   group: stepdiff-${{ github.event.pull_request.number }}
@@ -30,6 +28,8 @@ concurrency:
 
 jobs:
   stepdiff:
+    outputs:
+      report_artifact_id: ${{ steps.reports.outputs.artifact-id }}
     name: STEP geometry & BOM diff
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -304,17 +304,51 @@ jobs:
           exit 0
 
       - name: Upload STEP-Diff report artifacts
+        id: reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: stepdiff-reports
-          path: stepdiff-out/
+          # Do not include temporary CAD inputs, even after a partial run.
+          path: |
+            stepdiff-out/*.md
+            stepdiff-out/*.json
+            stepdiff-out/*.html
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Enforce gate (block merge on failure or report errors)
+        if: always() && steps.compare.outputs.status != '' && steps.compare.outputs.status != '0'
+        shell: bash
+        env:
+          COMPARE_STATUS: ${{ steps.compare.outputs.status }}
+        run: |
+          echo "::error::STEP-Diff CAD-CI failed (status=${COMPARE_STATUS}) — merge blocked."
+          exit 2
+
+  publish_comment:
+    name: Post STEP review summary
+    needs: stepdiff
+    # Forks and Dependabot keep their reports/check result without a write job.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      needs.stepdiff.outputs.report_artifact_id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      # Same run, fixed artifact; never check out PR code in this job.
+      - name: Download this run's STEP reports
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: stepdiff-reports
+          path: stepdiff-out
+
       - name: Post or update PR review comment
-        if: always() && github.event_name == 'pull_request' && hashFiles('stepdiff-out/pr_comment.md') != ''
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           PR_COMMENT_PATH: stepdiff-out/pr_comment.md
         with:
@@ -323,8 +357,13 @@ jobs:
             const marker = '<!-- stepdiff-report -->';
             // GitHub rejects issue comments longer than 65,536 characters.
             const MAX_LEN = 65000;
-            let body = fs.readFileSync(process.env.PR_COMMENT_PATH, 'utf8');
-            if (!body.includes(marker)) {
+            const path = process.env.PR_COMMENT_PATH;
+            if (!fs.existsSync(path) || !fs.lstatSync(path).isFile()) {
+              core.warning('No Markdown summary in this run; not posting.');
+              return;
+            }
+            let body = fs.readFileSync(path, 'utf8');
+            if (!body.startsWith(marker + '\n')) {
               core.warning('STEP-Diff comment file is missing the upsert marker; not posting.');
               return;
             }
@@ -343,7 +382,9 @@ jobs:
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number, per_page: 100
               });
-              const previous = comments.find((c) => c.body && c.body.includes(marker));
+              const previous = comments.find((c) =>
+                c.user?.login === 'github-actions[bot]' && c.user?.type === 'Bot' &&
+                c.body?.startsWith(marker + '\n'));
               if (previous) {
                 await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
                 core.info(`Updated STEP-Diff comment #${previous.id}`);
@@ -352,16 +393,6 @@ jobs:
                 core.info(`Created STEP-Diff comment #${created.data.id}`);
               }
             } catch (err) {
-              // Fork PRs may lack write permission; the gate result below must
-              // still stand, so report the failure without failing the job.
+              // Reporting is optional; the separate geometry job owns the CAD verdict.
               core.warning(`Could not post the STEP-Diff comment: ${err.message}`);
             }
-
-      - name: Enforce gate (block merge on failure or report errors)
-        if: always() && steps.compare.outputs.status != '' && steps.compare.outputs.status != '0'
-        shell: bash
-        env:
-          COMPARE_STATUS: ${{ steps.compare.outputs.status }}
-        run: |
-          echo "::error::STEP-Diff CAD-CI failed (status=${COMPARE_STATUS}) — merge blocked."
-          exit 2
