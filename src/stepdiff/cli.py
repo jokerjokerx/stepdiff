@@ -20,12 +20,12 @@ from rich.table import Table
 
 from . import __version__
 from .report_paths import check_report_paths
+from .review_commands import EXIT_INPUT_MISMATCH, run_export_csv, run_verify_inputs
 
 if TYPE_CHECKING:
     from .diff.engine import DiffResult
 
 EXIT_OK = 0
-EXIT_INPUT_MISMATCH = 1
 EXIT_GATE_FAILED = 2
 EXIT_ERROR = 3
 
@@ -145,24 +145,7 @@ def verify_inputs(
     head: Optional[Path] = typer.Option(None, "--head", help="要核对的本地新版文件。"),
 ) -> None:
     """核对本地文件字节是否与报告记录相同（至少指定一侧，不重新比较几何）。"""
-    from .saved_report import check_inputs
-
-    try:
-        checks = check_inputs(report, base, head)
-    except (OSError, ValueError) as exc:
-        raise _abort(str(exc)) from exc
-    for check in checks:
-        match = check.actual == check.expected
-        typer.echo(f"{check.side}: {'MATCH' if match else 'MISMATCH'}  {str(check.path)!r}")
-        if not match:
-            typer.echo(f"  expected SHA-256: {check.expected}")
-            typer.echo(f"  actual   SHA-256: {check.actual}")
-            if check.matches_other_side:
-                typer.echo(f"  matches report.{check.matches_other_side} instead")
-    if base is None or head is None:
-        typer.echo(f"{'base' if base is None else 'head'}: NOT CHECKED")
-    if any(c.actual != c.expected for c in checks):
-        raise typer.Exit(code=EXIT_INPUT_MISMATCH)
+    raise typer.Exit(code=run_verify_inputs(report, base, head))
 
 
 @app.command("export-csv")
@@ -172,15 +155,7 @@ def export_csv(
     only_gated: bool = typer.Option(False, "--only-gated", help="只导出触发门禁的实例。"),
 ) -> None:
     """将离线 JSON 报告导出为可在 Excel 筛选的变更清单，不重新比较。"""
-    from .change_csv import export_changes
-
-    try:
-        count = export_changes(report, out, only_gated)
-    except FileExistsError as exc:
-        raise _abort(f"目标已存在：{out}；请指定新文件。") from exc
-    except (OSError, ValueError) as exc:
-        raise _abort(f"无法导出变更清单：{exc}") from exc
-    _console.print(f"已导出 {count} 行：{escape(str(out))}")
+    raise typer.Exit(code=run_export_csv(report, out, only_gated))
 
 
 @app.command()

@@ -19,6 +19,19 @@
 
 ## 安装
 
+### 只审阅已有报告：不用 pip
+
+如果只想看 3D 结果，直接打开报告里的 `diff_3d.html` 即可，连 Python 也不需要。要导出表格或核对原件，[下载完整源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/heads/main.zip) 并解压，或克隆仓库；保留根目录的 `review.py` 和旁边的 `src/`。使用 Python 3.11+，在源码根目录运行：
+
+```sh
+python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated
+python review.py verify-inputs examples/demo/report.json --head examples/demo/head.step
+```
+
+演示分别导出 1 行被拦截的零件、核对新版文件为 `MATCH`。这两个命令只用 Python 标准库：不用虚拟环境、不调用 pip，也不下载 CAD 内核。可以把 `review.py` 写成绝对路径，从其他目录运行；输入和输出路径相对于当前目录。**它不是 pip 安装选项，也不能单独复制这一份脚本**。要从 STEP 生成新报告、做几何比较或初始化项目，仍需完整安装。
+
+### 生成或比较模型：完整安装
+
 要求 **Python ≥ 3.11**（`pyproject.toml`），核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。`[test]` 会安装 pytest 和 PyYAML；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
 
 ```powershell
