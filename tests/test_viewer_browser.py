@@ -584,3 +584,48 @@ def test_keyboard_camera_is_scoped_to_focused_viewport(viewer_session):
         assert all(url.startswith("file:") for url in requests)
     finally:
         context.close()
+
+
+def _assert_single_side_selection(page, part_id, present, absent, side_name):
+    page.select_option("#overlayMode", "overlay")
+    page.click(f'#partList .part-item[data-id="{part_id}"]')
+    hint = page.locator("#hudTop .missing-side")
+    assert _visible(page) == [f"{part_id}@{present}"]
+    assert hint.count() == 0
+
+    page.select_option("#overlayMode", absent)
+    assert page.evaluate("window.__stepdiffViewer.state.selected") == part_id
+    assert _visible(page) == []
+    assert f"该零件只存在于{side_name}" in hint.inner_text(timeout=1_000)
+    assert "叠加" in hint.inner_text()
+    assert page.evaluate("window.__stepdiffViewer.snapshot().nonBackgroundPixels") == 0
+
+    page.select_option("#overlayMode", present)
+    assert _visible(page) == [f"{part_id}@{present}"]
+    assert hint.count() == 0
+    assert page.evaluate("window.__stepdiffViewer.snapshot().nonBackgroundPixels") > 10
+
+
+def test_one_sided_parts_explain_empty_view_in_generated_report(viewer_session):
+    context = viewer_session["browser"].new_context(viewport={"width": 1180, "height": 840})
+    page, errors, console_errors, requests = _open(context, viewer_session["html"]["rich"])
+    try:
+        _assert_single_side_selection(page, "TopAsm/Fresh", "head", "base", "当前 Head")
+        _assert_single_side_selection(page, "TopAsm/Gone", "base", "head", "基线 Base")
+        assert not errors and not console_errors
+        assert all(url.startswith("file:") for url in requests)
+    finally:
+        context.close()
+
+
+def test_recorded_pages_demo_has_selection_hint(viewer_session, project_root):
+    demo = project_root / "examples" / "demo" / "diff_3d.html"
+    context = viewer_session["browser"].new_context(viewport={"width": 1180, "height": 840})
+    page, errors, console_errors, requests = _open(context, demo)
+    try:
+        _assert_single_side_selection(page, "Gearbox/Sensor", "head", "base", "当前 Head")
+        assert "2.9674 mm" in page.locator("#gateReasons").inner_text()
+        assert not errors and not console_errors
+        assert all(url.startswith("file:") for url in requests)
+    finally:
+        context.close()

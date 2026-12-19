@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-暂无未发布变更。
+### Changed
+
+- README 的发布入口补充 wheel 安装、校验与完整源码样例；历史 3D 报告中的版本号不会被当作当前安装版本。（[#20](https://github.com/jokerjokerx/stepdiff/pull/20)）
+
+### Fixed
+
+- `init --no-workflow` 的提示只说明本地配置，不再要求提交未生成的工作流；两种模式都指出运行比较的目录。（[#20](https://github.com/jokerjokerx/stepdiff/pull/20)）
+- 初始化先检查请求的策略和工作流路径；同名目录、非目录父路径或断开的链接会在写模板之前返回错误。正常已有文件保持默认跳过。（[#21](https://github.com/jokerjokerx/stepdiff/pull/21)）
+- 在 3D 报告中选择新增或删除件、切到不包含它的一侧时，提示该零件所在版本以及如何切回；对比数据、几何和门禁均不变。
 
 ## [0.2.0] - 2026-12-19
 

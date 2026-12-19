@@ -639,8 +639,17 @@
         }
         if (e.match_method) { extra += ' · 匹配 ' + esc(e.match_method); }
         var bad = (e.exceeded_metrics || []).length ? ' · <span class="warn">超标: ' + esc(e.exceeded_metrics.join(', ')) + '</span>' : '';
+        var sideHint = '';
+        if (renderer && !vis.length) {
+          if (e.status === 'added' && state.overlayMode === 'base') {
+            sideHint = '该零件只存在于当前 Head。切换到「仅当前 Head」或「叠加」查看。';
+          } else if (e.status === 'removed' && state.overlayMode === 'head') {
+            sideHint = '该零件只存在于基线 Base。切换到「仅基线 Base」或「叠加」查看。';
+          }
+        }
         hud.innerHTML = '<span class="dot-inline" style="background:' + st.hex + '"></span><b>' + esc(e.name) + '</b> · ' + st.label +
-          ' · <code>' + esc(e.path || e.id) + '</code>' + extra + bad;
+          ' · <code>' + esc(e.path || e.id) + '</code>' + extra + bad +
+          (sideHint ? ' · <span class="warn missing-side">' + esc(sideHint) + '</span>' : '');
         $('legMin').textContent = '0';
         $('legMid').textContent = fmt(e.tol, 4) + ' mm';
         $('legMax').textContent = fmt(Math.max(e.maxd, 1e-9), 4) + ' mm';
