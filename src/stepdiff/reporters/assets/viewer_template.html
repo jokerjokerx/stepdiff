@@ -99,12 +99,15 @@
   .viewport canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   .viewport canvas:active { cursor: grabbing; }
   .viewport canvas:focus-visible { outline: 3px solid #7dd3fc; outline-offset: -4px; }
-  .hud { position: absolute; pointer-events: none; }
-  .hud-top { left: 14px; top: 12px; max-width: min(640px, calc(100% - 28px)); padding: 8px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); }
+  .viewport-huds {
+    position: absolute; top: 12px; inset-inline: 14px; display: flex; align-items: flex-start;
+    justify-content: space-between; gap: 12px; pointer-events: none;
+  }
+  .hud-top { min-width: 0; max-width: min(640px, 100%); overflow-wrap: anywhere; padding: 8px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); }
   .hud-top b { color: var(--text); font-size: 13px; }
   .hud-top code { font-family: var(--mono); font-size: 11px; color: #93c5fd; }
   .hud-top .warn { color: #fcd34d; }
-  .legend { right: 14px; top: 12px; width: 240px; padding: 10px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); }
+  .legend { flex: none; width: 240px; max-width: 100%; padding: 10px 12px; border-radius: 10px; background: rgba(8, 14, 26, 0.72); border: 1px solid var(--line); backdrop-filter: blur(6px); }
   .legend .bar { height: 8px; border-radius: 99px; background: linear-gradient(90deg, #22c55e 0%, #eab308 33%, #f97316 62%, #ef4444 100%); }
   .legend .scale { display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
   .legend .cap { margin-top: 6px; font-size: 11px; color: var(--dim); line-height: 1.35; }
@@ -140,6 +143,10 @@
     .part-list { max-height: 220px; }
     .viewport { height: 460px; }
     .legend { width: 200px; }
+  }
+  @media (max-width: 560px) {
+    .viewport-huds { flex-direction: column; }
+    .legend { align-self: flex-end; }
   }
 </style>
 </head>
@@ -185,11 +192,13 @@
 
       <div class="viewport-wrap">
         <div id="viewport" class="viewport">
-          <div id="hudTop" class="hud hud-top">正在加载 3D 视图…</div>
-          <div id="legend" class="hud legend">
-            <div class="bar"></div>
-            <div class="scale"><span id="legMin">0</span><span id="legMid">容差</span><span id="legMax">最大偏差</span></div>
-            <div class="cap" id="legCap">顶点颜色 = 该顶点到对侧网格表面的距离；按零件各自容差与最大偏差归一。</div>
+          <div class="viewport-huds">
+            <div id="hudTop" class="hud-top">正在加载 3D 视图…</div>
+            <div id="legend" class="legend">
+              <div class="bar"></div>
+              <div class="scale"><span id="legMin">0</span><span id="legMid">容差</span><span id="legMax">最大偏差</span></div>
+              <div class="cap" id="legCap">顶点颜色 = 该顶点到对侧网格表面的距离；按零件各自容差与最大偏差归一。</div>
+            </div>
           </div>
           <div id="viewerFallback" class="fallback hidden"></div>
           <div class="hint" id="cameraHint">
