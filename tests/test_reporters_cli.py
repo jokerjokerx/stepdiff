@@ -466,12 +466,15 @@ def test_workflow_comment_upsert_and_gate():
     assert "steps.compare.outputs.status != ''" in gate["if"]
     assert "steps.compare.outputs.status != '0'" in gate["if"]
     assert "exit 2" in gate["run"]
-    # - artifact upload always runs so the HTML viewer survives a failed gate
+    # Preserve reports even after a failed comparison, but require a real directory.
     upload = next(s for s in steps if "actions/upload-artifact@v4" in s.get("uses", ""))
-    assert upload["if"] == "always()"
+    assert upload["if"] == "always() && steps.compare.outputs.report_dir != ''"
     assert upload["id"] == "reports" and upload["with"]["name"] == download["with"]["name"]
     assert doc["jobs"]["stepdiff"]["outputs"]["report_artifact_id"] == "${{ steps.reports.outputs.artifact-id }}"
-    assert set(upload["with"]["path"].splitlines()) == {"stepdiff-out/*.md", "stepdiff-out/*.json", "stepdiff-out/*.html"}
+    report_dir = "${{ steps.compare.outputs.report_dir }}"
+    assert set(upload["with"]["path"].splitlines()) == {f"{report_dir}/*.{ext}" for ext in ("md", "json", "html")}
+    assert upload["with"]["retention-days"] == 14
+    assert upload["with"]["if-no-files-found"] == "warn"
 
     # Identifier names from the viewer payload must not be interpolated into run scripts.
     for s in steps:

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `init --no-workflow` 的提示只说明本地配置，不再要求提交未生成的工作流；两种模式都指出运行比较的目录。（[#20](https://github.com/jokerjokerx/stepdiff/pull/20)）
 - 初始化先检查请求的策略和工作流路径；同名目录、非目录父路径或断开的链接会在写模板之前返回错误。正常已有文件保持默认跳过。（[#21](https://github.com/jokerjokerx/stepdiff/pull/21)）
 - 在 3D 报告中选择新增或删除件、切到不包含它的一侧时，提示该零件所在版本以及如何切回；对比数据、几何和门禁均不变。
+- 生成的 CAD 工作流在 runner 临时目录写报告，不再清理 checkout 中可能含有受跟踪 STEP 文件的 `stepdiff-out/`。门禁和 `stepdiff-reports` 工件不变；自定义分析步骤可读取 `report_dir` 输出。
 
 ## [0.2.0] - 2026-12-19
 
