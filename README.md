@@ -1,8 +1,16 @@
 # STEP-Diff
 
+**STEP-Diff compares two STEP assemblies and tells a reviewer which parts changed and which changes exceed the project’s policy.** In the included gearbox example, only the bracket trips the gate: its measured surface deviation is 2.9674 mm against a 0.0604 mm limit. This flags a change for review; it does not certify that the parts fit.
+
+- **[Compare two STEP files](#快速开始)** with the installed CLI: `stepdiff compare examples/demo/base.step examples/demo/head.step --policy examples/demo/.stepdiff.toml`. Exit **2** is expected for this example.
+- **[Review a saved report without installing CAD](#安装)** from the root of the `main` source tree, with Python 3.11+: `python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated` exports one row, for the bracket.
+- **[Download the worked example (source ZIP)](https://github.com/jokerjokerx/stepdiff/archive/refs/heads/main.zip)** and open `examples/demo/diff_3d.html` in a browser. The 3D report works offline; no Python needed.
+
 **让 PR 里的 STEP 变更像代码 diff 一样可审阅、可门禁。** STEP-Diff 以无头（headless）方式读取 AP214 / AP242 STEP 装配，按“装配对齐 → 几何/拓扑/位置/名称/表面偏差 → 策略门禁”的顺序比较两个版本，输出 JSON、Markdown PR 评论和完全离线的 3D 偏差热力图 HTML，并在门禁未通过时返回约定的非零退出码。
 
-> 当前版本：**0.1.0**（`stepdiff 0.1.0`）。本 README 描述的是**代码当前实现**；[ENGINEERING_SPEC.md](ENGINEERING_SPEC.md) 是最初的设计草案，个别细节（如 L1 指标清单、表面距离查询方式）已被实现演进取代，以本 README 与源码为准。
+> [v0.1.0 release](https://github.com/jokerjokerx/stepdiff/releases/tag/v0.1.0) includes the CAD comparison. The no-install `review.py` workflow is on `main`, not in that release.
+>
+> 本 README 描述的是 **`main` 当前实现**；[ENGINEERING_SPEC.md](ENGINEERING_SPEC.md) 是最初的设计草案，个别细节（如 L1 指标清单、表面距离查询方式）已被实现演进取代，以本 README 与源码为准。
 
 ## 特性一览
 
@@ -15,7 +23,7 @@
 - **单边输入**：新增 / 删除的 STEP 文件可通过 `stepdiff.reporters.empty_baseline` 与“空模型”比较。
 - **GitHub Actions 模板**：`stepdiff init` 可生成工作流：按 PR 中变更的 STEP 逐一比较、上传产物、upsert PR 评论、门禁失败阻断检查。
 
-本机实测（Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1）：**102 项 pytest 全部通过**（42.23 s）；200 零件装配基准 identical re-export **1.27 s**、单原型变更 **2.13 s**（均 < 5 s 目标，详见[性能数据](#性能数据)）。验证细节与原始日志见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+v0.1.0 阶段的历史实测（Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1）：**102 项 pytest 全部通过**（42.23 s）；200 零件装配基准 identical re-export **1.27 s**、单原型变更 **2.13 s**（均 < 5 s 目标，详见[性能数据](#性能数据)）。验证细节与原始日志见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ## 安装
 
