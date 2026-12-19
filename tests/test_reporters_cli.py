@@ -341,7 +341,13 @@ def _workflow_texts() -> tuple[str, str]:
 
 def test_workflow_yaml_valid_and_assets_synced():
     gh_text, asset_text = _workflow_texts()
-    assert gh_text == asset_text, "src/stepdiff/assets/stepdiff.yml must stay byte-identical to .github/workflows/stepdiff.yml"
+    # The engine install is intentionally different; analysis, credentials,
+    # gate handling and the separate comment publisher must never drift.
+    local_install = "python -I -m pip install ."
+    pattern = r'python -I -m pip install "stepdiff @ git\+https://github\.com/jokerjokerx/stepdiff\.git@[0-9a-f]{40}"'
+    canonical, replacements = re.subn(pattern, local_install, asset_text)
+    assert replacements == 1 and gh_text.count(local_install) == 1
+    assert canonical == gh_text
     doc = yaml.safe_load(gh_text)
     assert isinstance(doc, dict)
     # PyYAML implements YAML 1.1, where the unquoted key ``on`` parses as True.
@@ -369,7 +375,8 @@ def test_workflow_compare_script_hardening():
     steps = doc["jobs"]["stepdiff"]["steps"]
     compare = next(s for s in steps if s.get("id") == "compare")
     assert compare["shell"] == "bash"
-    assert compare["env"]["BASE_REF"] == "${{ github.base_ref }}"
+    assert compare["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    assert compare["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
     run = compare["run"]
 
     # - new/removed files: single-sided comparison against an empty model
@@ -381,11 +388,10 @@ def test_workflow_compare_script_hardening():
     assert "--name-status -z -M100%" in run
     assert "--diff-filter=ACMRD" in run
     assert "R*|C*" in run and "A*) mode=\"added\"" in run and "D*) mode=\"removed\"" in run
-    # - base fetch / missing-base handling for new files
-    fetch = next(s for s in steps if s.get("name", "").lower().startswith("fetch base"))
-    assert fetch["env"]["BASE_REF"] == "${{ github.base_ref }}"
-    assert '"+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"' in fetch["run"]
-    assert 'base_branch="origin/${BASE_REF}"' in run
+    # - no credential-dependent second fetch; use the exact event commits.
+    assert not any("git fetch" in step.get("run", "") for step in steps)
+    assert 'git merge-base "$BASE_SHA" "$HEAD_SHA"' in run
+    assert '"${merge_base}:${old}"' in run
     assert "git cat-file -e" in run
     assert "cannot read base revision" in run
     # - paths with backticks / newlines are neutralised before Markdown
@@ -393,8 +399,8 @@ def test_workflow_compare_script_hardening():
     # - exit-code capture must survive `bash -eo pipefail` (explicit shell: bash
     #   forces errexit): the python invocation is guarded, not left bare.
     assert "set -uo pipefail" in run
-    assert re.search(r'rc=0\s*\n\s*python "\$\{args\[@\]\}" \|\| rc=\$\?', run), "python exit code must be captured under errexit"
-    assert not re.search(r'^\s*python "\$\{args\[@\]\}"\s*$', run, re.M), "bare python call aborts the step under errexit"
+    assert re.search(r'rc=0\s*\n\s*python -I "\$\{args\[@\]\}" \|\| rc=\$\?', run), "python exit code must be captured under errexit"
+    assert not re.search(r'^\s*python -I "\$\{args\[@\]\}"\s*$', run, re.M), "bare python call aborts the step under errexit"
     assert 'if [ "$rc" -eq 2 ]; then' in run and "gate_failed=1" in run
     assert 'error_code="$rc"' in run
     assert "status=$status" in run and "compared=$compared" in run and "errors=$errors" in run

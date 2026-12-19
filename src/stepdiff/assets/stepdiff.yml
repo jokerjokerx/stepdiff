@@ -41,36 +41,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fetch base branch
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          # Branch names are passed through an env var, never interpolated into
-          # the script, so unusual ref names cannot break quoting or inject code.
-          git fetch --no-tags origin \
-            "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-          cache: pip
 
       - name: Install STEP-Diff
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install .
+          python -I -m pip install "stepdiff @ git+https://github.com/jokerjokerx/stepdiff.git@934e09ecf1edbbacb0bc58828ae1e1c4e52f6c03"
 
       - name: Compare changed STEP files
         id: compare
         shell: bash
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -uo pipefail
-          base_branch="origin/${BASE_REF}"
           out="stepdiff-out"
           rm -rf "$out"
           mkdir -p "$out"
@@ -104,9 +91,15 @@ jobs:
           # file therefore shows up as D+A and is judged by allow_removed /
           # allow_added, which is the conservative CAD-BOM reading.
           diff_file="$(mktemp)"
-          if ! git -c core.quotePath=false diff --name-status -z -M100% \
-              --diff-filter=ACMRD "${base_branch}...HEAD" > "$diff_file"; then
-            echo "::error::git diff against ${base_branch} failed (merge-base or fetch problem)"
+          # Full checkout already fetched the event commits with contents: read.
+          # Use the same merge base for listing changes and reading old bytes.
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ] || ! merge_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"; then
+            echo "::error::event commits are unavailable, unrelated, or HEAD is not the PR head"
+            errors=$((errors + 1))
+            error_code=3
+          elif ! git -c core.quotePath=false diff --name-status -z -M100% \
+              --diff-filter=ACMRD "$merge_base" "$HEAD_SHA" > "$diff_file"; then
+            echo "::error::cannot list changes between the event merge base and PR head"
             errors=$((errors + 1))
             error_code=3
           fi
@@ -168,9 +161,9 @@ jobs:
             mkdir -p "$out/base" "$out/head"
             failed=0
             if [ "$mode" = "pair" ] || [ "$mode" = "removed" ]; then
-              if ! git cat-file -e "${base_branch}:${old}" 2>/dev/null || \
-                 ! git show "${base_branch}:${old}" > "$out/base/$slug" 2>/dev/null; then
-                echo "::error::cannot read base revision of ${old} from ${base_branch}"
+              if ! git cat-file -e "${merge_base}:${old}" 2>/dev/null || \
+                 ! git show "${merge_base}:${old}" > "$out/base/$slug" 2>/dev/null; then
+                echo "::error::cannot read base revision of ${old} from ${merge_base}"
                 errors=$((errors + 1))
                 error_code=3
                 error_files+=("${old} (base revision missing)")
@@ -204,7 +197,7 @@ jobs:
             # disables errexit for this one command without changing anything
             # else (and behaves the same when -e is not set).
             rc=0
-            python "${args[@]}" || rc=$?
+            python -I "${args[@]}" || rc=$?
             if [ "$rc" -eq 2 ]; then
               gate_failed=1
             elif [ "$rc" -ne 0 ]; then
