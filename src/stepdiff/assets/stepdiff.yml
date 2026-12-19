@@ -58,9 +58,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -uo pipefail
-          out="stepdiff-out"
-          rm -rf "$out"
-          mkdir -p "$out"
+          if [ -z "${RUNNER_TEMP:-}" ] || ! out="$(mktemp -d -- "$RUNNER_TEMP/stepdiff-reports.XXXXXXXX")"; then
+            echo "::error::Could not create an isolated report directory in RUNNER_TEMP"
+            exit 3
+          fi
+          printf 'report_dir=%s\n' "$out" >> "$GITHUB_OUTPUT" || exit 3
 
           compared=0
           added_files=0
@@ -298,15 +300,15 @@ jobs:
 
       - name: Upload STEP-Diff report artifacts
         id: reports
-        if: always()
+        if: always() && steps.compare.outputs.report_dir != ''
         uses: actions/upload-artifact@v4
         with:
           name: stepdiff-reports
           # Do not include temporary CAD inputs, even after a partial run.
           path: |
-            stepdiff-out/*.md
-            stepdiff-out/*.json
-            stepdiff-out/*.html
+            ${{ steps.compare.outputs.report_dir }}/*.md
+            ${{ steps.compare.outputs.report_dir }}/*.json
+            ${{ steps.compare.outputs.report_dir }}/*.html
           if-no-files-found: warn
           retention-days: 14
 

@@ -341,15 +341,15 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 3. **Run STEP diff**（bash）：从上面求得的共同祖先到事件 head，用 `git diff --name-status -z -M100% --diff-filter=ACMRD` 列出变更，并从**同一个祖先**提取旧文件。这样主分支在 PR 提出后继续前进也不会换掉比较基准。`-M100%` 只把字节完全相同的改名识别为 `R`，改名且修改的文件仍拆成 `D` + `A`；仅处理 STEP/STP，忽略大小写。
    - `A`：`empty_baseline added <head>`；`D`：`empty_baseline removed <base>`；`M` / 配对后的 `R`：`compare <base> <head>`；
    - 策略优先用仓库根的 `.stepdiff.toml`（存在时），否则用内置默认策略；
-   - 每个文件输出 `stepdiff-out/<安全名>_<表示提交 sha1 前 8 位>.{json,md,html}`，以 `--quiet` 运行；
+   - 在当前 runner 的 `RUNNER_TEMP` 下新建专用目录，不清理 checkout 里的 `stepdiff-out/` 等路径。以 `--quiet` 运行，每个文件在专用目录输出 `<安全名>_<表示提交 sha1 前 8 位>.{json,md,html}`；
    - 退出码 2 记为 `gate_failed=1`（继续处理其余文件）；其他非 0（如 3）计入 `errors` 并保存首个 `error_code`（默认 3）；
-   - 合并生成 `stepdiff-out/pr_comment.md`：首行标记 + 汇总信息（变更文件数、门禁失败数、错误数），再拼接各文件报告（去掉各自首行标记，用 `---` 分隔；每个文件段标题注明文件与结论），最后附跳过文件、错误文件与说明；
-   - 写 `GITHUB_STEP_SUMMARY`（`pr_comment.md` 前 100 行）与步骤输出 `status`（`3` > `2` > `0`：有错误 → 3，否则有门禁失败 → 2，否则 0）、`compared`、`errors`；若存在处理错误，该步骤以 `error_code` 退出（通常 3）以让日志显红。
+   - 在同一专用目录合并生成 `pr_comment.md`：首行标记 + 汇总信息（变更文件数、门禁失败数、错误数），再拼接各文件报告（去掉各自首行标记，用 `---` 分隔；每个文件段标题注明文件与结论），最后附跳过文件、错误文件与说明；
+   - 写 `GITHUB_STEP_SUMMARY`（`pr_comment.md` 前 100 行）与步骤输出 `report_dir`（上述专用目录）、`status`（`3` > `2` > `0`：有错误 → 3，否则有门禁失败 → 2，否则 0）、`compared`、`errors`；若存在处理错误，该步骤以 `error_code` 退出（通常 3）以让日志显红。
 4. 几何任务保留 `stepdiff-reports` 工件 14 天，只包含顶层 Markdown、JSON 和 HTML 报告，不包含临时 CAD 输入文件。
 5. 几何门禁仍按原退出码判定。即使几何门禁未通过，已有报告仍可用于查看原因。
 6. 同仓库普通 PR 另起评论任务：只下载**本次运行**的固定工件，不检出或运行 PR 代码；只把 `pr_comment.md` 当 Markdown 读取。评论过长时截断并附运行链接。任务只更新 github-actions 机器人自己发过、以报告标记开头的评论；没有就新建。评论发布状态不会覆盖几何门禁。
 
-**升级已有模板**：已经发布的 v0.1.0 安装包仍会生成当时的旧模板；新默认来自包含此修复的源码/后续发行版。已有工作流不会被普通 `init` 覆盖。要采用更新，可以只比对并复制[下游工作流模板](src/stepdiff/assets/stepdiff.yml)，保留自定义 `.stepdiff.toml` 和仓库设置；不要无审阅地用 `init --force` 同时覆盖策略。将来升级引擎时由维护者审核新官方发行提交，替换安装行中的完整 SHA，先用已知应通过/应阻断的样例复验，再合并。不要从 PR 的配置文件自动选择安装版本。
+**升级已有模板**：已经发布的 v0.1.0 / v0.2.0 安装包仍会生成各自的旧模板；这里的隔离目录更新来自当前源码或后续发行版。已有工作流不会被普通 `init` 覆盖。要采用更新，可以只比对并复制[下游工作流模板](src/stepdiff/assets/stepdiff.yml)，保留自定义 `.stepdiff.toml` 和仓库设置；不要无审阅地用 `init --force` 同时覆盖策略。如果自定义步骤曾直接读取 checkout 内的 `stepdiff-out/`，在同一分析任务改用 `${{ steps.compare.outputs.report_dir }}`；跨任务仍下载同名 `stepdiff-reports` 工件。将来升级引擎时由维护者审核新官方发行提交，替换安装行中的完整 SHA，先用已知应通过/应阻断的样例复验，再合并。不要从 PR 的配置文件自动选择安装版本。
 
 **Fork 和 Dependabot**：保留 Action 摘要、可下载报告和几何门禁；不启动带评论写权限的任务，无需给 fork 开写权限，也无需 `pull_request_target`。修改工作流本身仍应由维护者审阅。
 

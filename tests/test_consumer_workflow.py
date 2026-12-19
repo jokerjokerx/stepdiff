@@ -38,7 +38,9 @@ def test_generated_step_in_package_free_repo(tmp_path, project_root, case, expec
     steps = generated_steps(cad)
     script = next(s["run"] for s in steps if s.get("id") == "compare")
     demo = project_root / "examples/demo"
-    model = cad / "part.step"
+    # A consumer may legitimately keep tracked CAD files under this name.
+    model = cad / "stepdiff-out" / "part.step"
+    model.parent.mkdir()
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=cad, text=True).strip()
@@ -70,7 +72,10 @@ def test_generated_step_in_package_free_repo(tmp_path, project_root, case, expec
     base = git("rev-parse", "HEAD")
     git("switch", "-q", "proposal")
     output = tmp_path / "outputs"
-    env = dict(os.environ, BASE_SHA=base, HEAD_SHA=head, GITHUB_OUTPUT=str(output),
+    runner = tmp_path / "runner scratch"
+    runner.mkdir()
+    before = model.read_bytes()
+    env = dict(os.environ, BASE_SHA=base, HEAD_SHA=head, GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(runner),
                GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
                PATH=str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"])
     # No origin exists. The generated script must need only local event commits.
@@ -81,9 +86,25 @@ def test_generated_step_in_package_free_repo(tmp_path, project_root, case, expec
     assert values["status"] == str(expected)
     assert values["compared"] == str(compared)
     assert values["errors"] == ("1" if expected == 3 else "0")
+    out = Path(values["report_dir"])
+    assert out.parent == runner and out.name.startswith("stepdiff-reports.")
+    assert (out / "pr_comment.md").is_file()
+    assert model.read_bytes() == before and git("status", "--porcelain") == ""
+    assert not (out / "base").exists() and not (out / "head").exists()
+    summary = (out / "pr_comment.md").read_text(encoding="utf-8")
+    assert "stepdiff-out/part.step" in summary
+    for suffix in ("json", "html"):
+        assert len(list(out.glob(f"*.{suffix}"))) == (compared if expected != 3 else 0)
     if case == "bom":
-        summary = (cad / "stepdiff-out/pr_comment.md").read_text(encoding="utf-8")
         assert "added=1 removed=1" in summary
+    if case == "invalid":
+        assert "处理出错" in summary
+
+    gate = next(s for s in steps if s["name"].startswith("Enforce gate"))
+    if expected != 0:
+        enforced = subprocess.run(["bash", "-c", gate["run"]], cwd=cad,
+                                  env=dict(env, COMPARE_STATUS=str(expected)), capture_output=True, text=True)
+        assert enforced.returncode == 2
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="generated Actions analysis job runs on Ubuntu with GNU tools")
@@ -96,11 +117,34 @@ def test_missing_event_base_fails_closed(tmp_path):
                     "commit", "--allow-empty", "-qm", "head"], check=True, cwd=tmp_path)
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
     output = tmp_path / "outputs"
+    runner = tmp_path / "runner scratch"
+    runner.mkdir()
     script = next(s["run"] for s in steps if s.get("id") == "compare")
     got = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=tmp_path,
-                         env=dict(os.environ, HEAD_SHA=head, BASE_SHA="a" * 40,
+                         env=dict(os.environ, HEAD_SHA=head, BASE_SHA="a" * 40, RUNNER_TEMP=str(runner),
                                   GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(tmp_path / "summary")),
                          capture_output=True, text=True, timeout=20)
     assert got.returncode == 3
     values = dict(line.split("=", 1) for line in output.read_text().splitlines())
     assert (values["status"], values["compared"], values["errors"]) == ("3", "0", "1")
+    out = Path(values["report_dir"])
+    assert out.parent == runner
+    assert (out / "pr_comment.md").is_file()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="generated Actions analysis job runs on Ubuntu with GNU tools")
+def test_missing_runner_temp_fails_before_touching_checkout(tmp_path):
+    steps = generated_steps(tmp_path)
+    script = next(s["run"] for s in steps if s.get("id") == "compare")
+    keep = tmp_path / "stepdiff-out" / "prior-review.md"
+    keep.parent.mkdir()
+    keep.write_bytes(b"previously saved evidence")
+    output = tmp_path / "outputs"
+    got = subprocess.run(["bash", "-eo", "pipefail", "-c", script], cwd=tmp_path,
+                         env=dict(os.environ, HEAD_SHA="a", BASE_SHA="b",
+                                  RUNNER_TEMP=str(tmp_path / "absent"), GITHUB_OUTPUT=str(output),
+                                  GITHUB_STEP_SUMMARY=str(tmp_path / "summary")),
+                         capture_output=True, text=True, timeout=20)
+    assert got.returncode == 3 and "isolated report directory" in got.stdout
+    assert keep.read_bytes() == b"previously saved evidence"
+    assert not output.exists()
