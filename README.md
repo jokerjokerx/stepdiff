@@ -95,7 +95,7 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | 选项 | 说明 |
 | --- | --- |
 | `--policy, -p PATH` | 策略 TOML；缺省用内置默认策略。 |
-| `--json PATH` / `--md PATH` / `--html PATH` | 输出报告。各报告须使用不同文件，不能指向任一输入 STEP 或策略文件；路径冲突在写入任何报告前以退出码 3 中止。 |
+| `--json PATH` / `--md PATH` / `--html PATH` | 输出报告。各报告须使用不同文件，不能指向任一输入 STEP 或策略文件。无效输出路径或暂存失败时返回 3，不替换已有报告。正常比较可覆盖指定的独立旧报告；多个报告依次发布，不是跨文件原子操作。 |
 | `--allow-fail` | 即使门禁失败也返回 0；报告内容仍如实标记 `fail`（不掩盖门禁结果）。 |
 | `--quiet, -q` | 不打印终端摘要；成功解析时也不打印 OCP 的成功日志（解析器自身写到 stderr 的错误信息不受此控制）。 |
 

@@ -8,6 +8,7 @@ import shutil
 import pytest
 from typer.testing import CliRunner
 
+from stepdiff import report_paths
 from stepdiff.cli import app
 from stepdiff.reporters import empty_baseline
 
@@ -60,3 +61,60 @@ def test_same_input_and_distinct_existing_report_are_valid(tmp_path, project_roo
 
     assert result.exit_code == 0
     assert json.loads(report.read_text(encoding="utf-8"))["summary"]["status"] == "pass"
+
+
+@pytest.mark.parametrize("mode", ["compare", "added"])
+@pytest.mark.parametrize("case", ["directory", "file_parent", "output_parent"])
+def test_invalid_later_output_preserves_saved_report(mode, case, tmp_path, project_root, capsys):
+    sample = project_root / "examples/demo"
+    old = tmp_path / "saved.json"
+    shutil.copyfile(sample / "report.json", old)
+    previous = old.read_bytes()
+    other = tmp_path / "bad"
+    if case == "directory":
+        other.mkdir()
+        target = other
+    elif case == "file_parent":
+        other.write_text("belongs to another tool", encoding="utf-8")
+        target = other / "report.html"
+    else:
+        target = old / "report.md"
+    flag = "--md" if case != "file_parent" else "--html"
+    options = ["--json", str(old), flag, str(target), "--quiet"]
+
+    if mode == "compare":
+        result = CliRunner().invoke(app, ["compare", str(sample / "base.step"), str(sample / "head.step"), *options])
+        assert result.exit_code == 3
+        message = result.output
+    else:
+        assert empty_baseline.main([mode, str(sample / "head.step"), *options]) == 3
+        message = capsys.readouterr().err
+    assert old.read_bytes() == previous
+    assert flag in message
+    assert not list(tmp_path.glob(".stepdiff-*.tmp"))
+
+
+
+def test_later_staging_failure_preserves_all_saved_reports(tmp_path, project_root, monkeypatch, capsys):
+    sample = project_root / "examples/demo"
+    old_json, old_md, old_html = [tmp_path / name for name in ("old.json", "old.md", "old.html")]
+    for report in (old_json, old_md, old_html):
+        report.write_bytes(b"existing evidence")
+    real_stage = report_paths.NamedTemporaryFile
+    staged = []
+
+    def fail_later(*args, **kwargs):
+        if len(staged) == 1:
+            raise OSError("cannot stage Markdown")
+        handle = real_stage(*args, **kwargs)
+        staged.append(handle.name)
+        return handle
+
+    monkeypatch.setattr(report_paths, "NamedTemporaryFile", fail_later)
+    args = ["added", str(sample / "head.step"), "--quiet", "--json", str(old_json),
+            "--md", str(old_md), "--html", str(old_html)]
+    assert empty_baseline.main(args) == 3
+    assert "cannot stage Markdown" in capsys.readouterr().err
+    assert len(staged) == 1
+    assert all(report.read_bytes() == b"existing evidence" for report in (old_json, old_md, old_html))
+    assert not list(tmp_path.glob(".stepdiff-*.tmp"))
