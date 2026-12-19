@@ -95,7 +95,7 @@ def compare(
     from .ingest import ingest_step, quiet_ocp_success
     from .models import IngestError, PolicyError
     from .policy.config import Policy
-    from .reporters import write_html_report, write_json_report, write_markdown_report
+    from .reporters import write_report_set
 
     try:
         check_report_paths({"BASE": base, "HEAD": head, "--policy": policy}, json_out, md_out, html_out)
@@ -120,15 +120,9 @@ def compare(
     except PolicyError as exc:
         raise _abort(str(exc)) from exc
 
-    written: list[tuple[str, Path]] = []
     try:
-        if json_out is not None:
-            written.append(("JSON", write_json_report(result, json_out)))
-        if md_out is not None:
-            written.append(("Markdown", write_markdown_report(result, md_out)))
-        if html_out is not None:
-            written.append(("HTML", write_html_report(result, html_out)))
-    except OSError as exc:
+        written = write_report_set(result, json_out, md_out, html_out)
+    except (OSError, RuntimeError, ValueError) as exc:
         raise _abort(f"写入报告失败：{exc}") from exc
 
     if not quiet:

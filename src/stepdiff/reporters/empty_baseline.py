@@ -28,9 +28,7 @@ from ..ingest import ingest_step
 from ..models import IngestError, Model, PolicyError, SourceInfo
 from ..policy import Policy
 from ..report_paths import check_report_paths
-from .html_report import write_html_report
-from .json_report import write_json_report
-from .markdown import write_markdown_report
+from . import write_report_set
 
 EXIT_OK = 0
 EXIT_GATE_FAILED = 2
@@ -100,13 +98,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_ERROR
 
     try:
-        if args.json_out is not None:
-            write_json_report(result, args.json_out)
-        if args.md_out is not None:
-            write_markdown_report(result, args.md_out)
-        if args.html_out is not None:
-            write_html_report(result, args.html_out)
-    except OSError as exc:
+        write_report_set(result, args.json_out, args.md_out, args.html_out)
+    except (OSError, RuntimeError, ValueError) as exc:
         print(f"stepdiff: failed to write report: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
