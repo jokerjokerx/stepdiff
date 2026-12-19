@@ -90,7 +90,7 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 | `stepdiff compare BASE HEAD [OPTIONS]` | 比较两个 STEP，生成新的比较报告。 |
 | `stepdiff verify-inputs REPORT.json [--base FILE] [--head FILE]` | 核对显式提供的一侧或两侧输入是否与报告记录的原始文件字节相符。 |
 | `stepdiff export-csv REPORT.json -o changes.csv [--only-gated]` | 把已有 JSON 转成逐实例的变更 CSV，不重新跑 CAD。 |
-| `stepdiff init [DIR] [--force/-f] [--workflow/--no-workflow]` | 在 `DIR`（默认当前目录，必须已存在）写入默认 `.stepdiff.toml`，并默认写入 `.github/workflows/stepdiff.yml`。已存在的文件跳过并提示；`--force` 覆盖；`--no-workflow` 不写工作流。可用 `--workflow` 显式要求（默认即为开启）。 |
+| `stepdiff init [DIR] [--force/-f] [--workflow/--no-workflow]` | 在 `DIR`（默认当前目录，必须已存在）写入默认 `.stepdiff.toml`，并默认写入 `.github/workflows/stepdiff.yml`。已存在的普通文件默认跳过，可用 `--force` 覆盖；`--no-workflow` 不检查也不写工作流。如果请求的目标被目录占用、父路径不是目录，或路径上存在断开的链接，会先退出 3，不写模板。 |
 | `stepdiff validate [POLICY]` | 校验指定策略；省略 `POLICY` 时校验内置默认策略。只校验，不比较。 |
 | `python -m stepdiff.reporters.empty_baseline {added,removed} STEP [OPTIONS]` | 与空模型做单边比较（新增或删除文件）。 |
 
