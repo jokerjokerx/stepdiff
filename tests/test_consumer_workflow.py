@@ -1,5 +1,8 @@
 """Exercise the emitted analysis step in a plain CAD repo with no remote or package."""
+import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -50,7 +53,7 @@ def test_generated_step_in_package_free_repo(tmp_path, project_root, case, expec
     git("config", "user.email", "test@localhost")
     shutil.copyfile(demo / "base.step", model)
     if case == "bom":
-        shutil.copyfile(demo / "base.step", cad / "retired.stp")
+        shutil.copyfile(demo / "base.step", cad / "旧零件.step")
     git("add", ".")
     git("commit", "-qm", "original")
     git("switch", "-qc", "proposal")
@@ -59,8 +62,8 @@ def test_generated_step_in_package_free_repo(tmp_path, project_root, case, expec
         model.write_bytes(model.read_bytes() + b"\n")
     elif case == "bom":
         shutil.copyfile(demo / "head.step", model)
-        shutil.copyfile(demo / "head.step", cad / "new.step")
-        (cad / "retired.stp").unlink()
+        (cad / "新零件.step").write_bytes((demo / "head.step").read_bytes() + b"\n")
+        (cad / "旧零件.step").unlink()
     else:
         model.write_bytes(b"not a STEP file\n")
     git("add", "-A")
@@ -95,10 +98,34 @@ def test_generated_step_in_package_free_repo(tmp_path, project_root, case, expec
     assert "stepdiff-out/part.step" in summary
     for suffix in ("json", "html"):
         assert len(list(out.glob(f"*.{suffix}"))) == (compared if expected != 3 else 0)
+    # Read the reports the generated workflow really emitted, not a copy of
+    # the workflow's filename algorithm.
+    assert "diff_3d.html" not in summary
+    by_path = {}
+    for heading, names in re.findall(r"^### ([^\n]+)\n\n> 工件中的报告：([^\n]+)", summary, re.M):
+        base_name = heading.split(" （", 1)[0]
+        files = re.findall(r"`([^`]+)`", names)
+        assert len(files) == 3 and all((out / name).is_file() for name in files)
+        artifact_paths = {Path(name).suffix: out / name for name in files}
+        assert set(artifact_paths) == {".md", ".json", ".html"}
+        by_path[base_name] = artifact_paths
+    assert len(by_path) == (compared if expected != 3 else 0)
     if case == "bom":
         assert "added=1 removed=1" in summary
+        assert set(by_path) == {"stepdiff-out/part.step", "新零件.step", "旧零件.step"}
+        for path in ("新零件.step", "旧零件.step"):
+            assert by_path[path][".html"].name.startswith("step_")
+        assert by_path["新零件.step"][".html"] != by_path["旧零件.step"][".html"]
+        for path, side, raw in [
+            ("新零件.step", "head", (cad / "新零件.step").read_bytes()),
+            ("旧零件.step", "base", (demo / "base.step").read_bytes()),
+            ("stepdiff-out/part.step", "head", before),
+        ]:
+            report = json.loads(by_path[path][".json"].read_text(encoding="utf-8"))
+            assert report[side]["sha256"] == hashlib.sha256(raw).hexdigest()
     if case == "invalid":
         assert "处理出错" in summary
+        assert "工件中的报告：" not in summary
 
     gate = next(s for s in steps if s["name"].startswith("Enforce gate"))
     if expected != 0:

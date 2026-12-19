@@ -214,12 +214,24 @@ jobs:
             {
               echo "### ${heading}"
               echo
+              report_files=()
+              for ext in html json md; do
+                if [ -f "$out/$slug.$ext" ]; then
+                  report_files+=("\`$slug.$ext\`")
+                fi
+              done
+              if [ "${#report_files[@]}" -gt 0 ]; then
+                printf '> 工件中的报告：%s\n\n' "${report_files[*]}"
+              fi
               if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
                 echo "> ⚠️ stepdiff 处理失败（exit ${rc}），以下内容可能不完整。"
                 echo
               fi
               if [ -f "$out/$slug.md" ]; then
-                grep -v -F '<!-- stepdiff-report -->' "$out/$slug.md" || true
+                # The standalone renderer suggests fixed output names.
+                # Keep its version/timing footer but not the stale filenames.
+                grep -v -F '<!-- stepdiff-report -->' "$out/$slug.md" | \
+                  sed '/^<sub>stepdiff /s# · 完整明细见 report\.json 与 diff_3d\.html</sub>$#</sub>#' || true
               fi
               echo
             } > "$section"
@@ -252,7 +264,7 @@ jobs:
               echo "**共比较 ${compared} 个 STEP 文件**（新增 ${added_files} · 删除 ${removed_files} · 重命名 ${renamed_files}）· 总体门禁：$([ "$errors" -eq 0 ] && [ "$gate_failed" -eq 0 ] && echo '✅ 通过' || echo '❌ 未通过')"
               echo
               if [ "$gate_failed" -gt 0 ]; then
-                echo "> 门禁未通过：阻止合并。请查看下方原因与 \`stepdiff-reports\` 工件中的 \`diff_3d.html\` 热力图。"
+                echo "> 门禁未通过：阻止合并。请查看下方原因；可用的热力图与报告文件名直接列在各 STEP 文件段中（\`stepdiff-reports\` 工件）。"
                 echo
               fi
               if [ "$errors" -gt 0 ]; then
