@@ -24,7 +24,7 @@ pip install stepdiff
 ```bash
 git clone https://github.com/jokerjokerx/stepdiff.git
 cd stepdiff
-pip install stepdiff
+python -m pip install .
 
 stepdiff compare examples/demo/base.step examples/demo/head.step \
   --policy examples/demo/.stepdiff.toml \
@@ -33,10 +33,6 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 # 只想生成报告、不被退出码阻断，可在 compare 后加 --allow-fail。
 ```
 
-**GitHub Marketplace / GitHub Actions**（`v1` tag 已发布并上架 Marketplace 后可用；输入、输出与权限以根目录 `action.yml` 为准）：
-
-```yaml
-- uses: jokerjokerx/stepdiff@v1
-```
+**GitHub Actions**：普通 CAD 仓库可使用 [当前源码中的 `stepdiff init` 模板](https://github.com/jokerjokerx/stepdiff#github-actions-工作流)。旧 `@v1` 的 composite 安装逻辑依赖 PyPI 上的同名包，不应作为即用示例；采用更新的 composite 时应选用包含修复的已审阅完整提交 SHA。
 
 <!-- ===== 可粘贴片段结束 ===== -->

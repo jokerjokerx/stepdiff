@@ -7,6 +7,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'pyproject.toml'
+      - 'action.yml'
       - '.gitattributes'
       - 'examples/demo/*.step'
       - 'examples/demo/report.json'
@@ -18,6 +19,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'pyproject.toml'
+      - 'action.yml'
       - '.gitattributes'
       - 'examples/demo/*.step'
       - 'examples/demo/report.json'
@@ -53,3 +55,37 @@ jobs:
         run: stepdiff --help
       - name: Run pytest (optional browser tests may skip)
         run: python -m pytest -q -rs
+
+  composite-consumer:
+    name: Composite Action in a CAD-only workspace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: stepdiff-action
+          persist-credentials: false
+      - name: Prepare a caller without Python packaging
+        run: |
+          mkdir 'cad files'
+          cp stepdiff-action/examples/demo/{base.step,head.step,.stepdiff.toml} 'cad files/'
+          test ! -e pyproject.toml && test ! -e 'cad files/pyproject.toml'
+      - name: Compare the caller's files using the selected Action checkout
+        id: review
+        uses: ./stepdiff-action
+        with:
+          working-directory: cad files
+          base: base.step
+          head: head.step
+          post-comment: 'false'
+          fail-on-gate: 'false'
+      - name: Check the gate and all three reports
+        env:
+          CODE: ${{ steps.review.outputs.exit-code }}
+          STATUS: ${{ steps.review.outputs.status }}
+          GATED: ${{ steps.review.outputs.gate-failed }}
+        run: |
+          test "$CODE/$STATUS/$GATED" = '2/gate-failed/true'
+          cd 'cad files'
+          test -s report.json && test -s pr_comment.md && test -s diff_3d.html
+          python -I -c 'import json; assert json.load(open("report.json"))["summary"]["status"] == "fail"'

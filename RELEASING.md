@@ -235,7 +235,7 @@ Remove-Item -Recurse -Force .venv-pypi
 
 ## 8. GitHub Marketplace 上架（Action）
 
-> 前置：根目录 `action.yml` 已由 release-action 生成，并通过 lead 的 YAML 解析、评论 upsert（marker `<!-- stepdiff-report -->`）与退出码（`cli.py` 0 / 2 / 3）逻辑校验；但 composite action **尚未在真实 GitHub runner 实跑**，owner 需先把它提交到 `main`，发布后第一个真实 PR 即冒烟。`README_HEADER_SNIPPET.md` 已给出 `uses: jokerjokerx/stepdiff@v1` 用法。Marketplace 发布要求账户启用 2FA 并接受 GitHub Marketplace Developer Agreement。
+> **当前状态**：历史 `v1` 已存在，仍使用依赖 PyPI 同名包的旧安装逻辑。下面的发布命令是维护流程，不是当前可用的下游配置。普通 CAD 仓库请先用[当前 `stepdiff init` 模板](README.md#github-actions-工作流)；升级 composite 时要固定经过审阅、含新安装逻辑的完整提交 SHA，并核对[消费者冒烟测试](.github/workflows/python-tests.yml)。发布 Marketplace 或移动 tag 是独立的维护决定。
 
 1. 发布 Action 版本 tag（与 `v0.1.0` 源码发布 tag 不同）：
 

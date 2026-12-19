@@ -1,33 +1,11 @@
 # STEP-Diff CAD Gate — composite GitHub Action (Marketplace).
 #
-# Minimal PR-gate usage in a caller workflow:
-#
-#   permissions:
-#     contents: read
-#     pull-requests: write
-#
-#   steps:
-#     - uses: actions/checkout@v5
-#       with:
-#         fetch-depth: 0
-#         persist-credentials: false
-#
-#     # Materialise the base-branch version of the STEP file, exactly like the
-#     # bundled .github/workflows/stepdiff.yml does: check out the PR head, fetch
-#     # the base branch, then `git show` the base revision into a local file
-#     # (base.step). On a pull_request event github.base_ref is the base branch.
-#     - name: Fetch base branch and write base.step
-#       shell: bash
-#       env:
-#         BASE_REF: ${{ github.base_ref }}
-#       run: |
-#         git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-#         git show "origin/${BASE_REF}:assemblies/bracket.step" > base.step
-#
-#     - uses: jokerjokerx/stepdiff@v1
-#       with:
-#         base: base.step
-#         head: assemblies/bracket.step
+# Use this action by immutable, reviewed commit SHA. The engine is installed from
+# the same checkout as action.yml (not from the CAD repository or a PyPI name).
+# The previously published v1 tag predates this installation behavior. For an
+# ordinary PR workflow that selects changed files, use the current stepdiff init
+# template; this composite instead compares exactly the two files you supply.
+# For report-only review, use contents: read and set post-comment: 'false'.
 #
 # The action runs `stepdiff compare` in `working-directory`, writes
 # report.json / pr_comment.md / diff_3d.html, uploads them as the artifact
@@ -87,7 +65,11 @@ inputs:
     required: false
     default: 'true'
   stepdiff-version:
-    description: PyPI version of stepdiff to install, e.g. "0.1.0". Empty installs the latest release.
+    description: >-
+      Optional exact version assertion for the package in the selected Action
+      checkout (e.g. "0.1.0"). Empty accepts that checkout. Unlike the old v1
+      input, this does not select or install a separate release from PyPI.
+      Pin the uses: ref to an audited full commit SHA to select the implementation.
     required: false
     default: ''
   python-version:
@@ -141,12 +123,20 @@ runs:
         STEPDIFF_VERSION: ${{ inputs['stepdiff-version'] }}
       run: |
         set -euo pipefail
-        python -m pip install --upgrade pip
-        version="${STEPDIFF_VERSION//[[:space:]]/}"
-        if [ -n "$version" ]; then
-          python -m pip install "stepdiff==${version}"
-        else
-          python -m pip install stepdiff
+        python -I -m pip install -- "${GITHUB_ACTION_PATH:?missing Action checkout}"
+        if [ -n "$STEPDIFF_VERSION" ]; then
+          python -I - <<'PYCODE'
+        import os
+        from importlib.metadata import version
+
+        expected = os.environ["STEPDIFF_VERSION"].strip()
+        installed = version("stepdiff")
+        if installed != expected:
+            raise SystemExit(
+                f"Selected Action checkout contains stepdiff {installed!r}, not {expected!r}. "
+                "Choose a matching reviewed uses: commit, or omit stepdiff-version."
+            )
+        PYCODE
         fi
 
     - name: Run stepdiff compare
@@ -179,7 +169,7 @@ runs:
         fi
 
         if [ -z "$code" ]; then
-          stepdiff "${args[@]}"
+          python -I -m stepdiff "${args[@]}"
           code=$?
         fi
 
