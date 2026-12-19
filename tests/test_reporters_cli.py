@@ -247,6 +247,27 @@ def test_cli_errors_return_exit_code_3(built, tmp_path):
     assert unwritable.exit_code == 3
 
 
+
+@pytest.mark.parametrize("local_only", [False, True])
+def test_cli_init_next_steps_match_requested_mode(tmp_path, local_only):
+    directory = tmp_path / "CAD project"
+    directory.mkdir()
+    options = ["--no-workflow"] if local_only else []
+    result = runner.invoke(app, ["init", str(directory), *options])
+    assert result.exit_code == 0
+    assert (directory / ".stepdiff.toml").is_file()
+    assert (directory / ".github/workflows/stepdiff.yml").exists() is (not local_only)
+    assert "在目标目录" in result.output
+    assert "CAD project" in result.output
+    assert "替换为你的 STEP 文件路径" in result.output
+    assert "\nstepdiff compare base.step head.step --policy .stepdiff.toml --json report.json --md " in result.output
+    if local_only:
+        assert "只处理本地策略" in result.output
+        assert "提交" not in result.output and "fork PR" not in result.output
+    else:
+        assert ".github/workflows/stepdiff.yml" in result.output and "fork PR" in result.output
+
+
 def test_cli_init_and_validate(built, tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
