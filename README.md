@@ -8,7 +8,7 @@
 
 **让 PR 里的 STEP 变更像代码 diff 一样可审阅、可门禁。** STEP-Diff 以无头（headless）方式读取 AP214 / AP242 STEP 装配，按“装配对齐 → 几何/拓扑/位置/名称/表面偏差 → 策略门禁”的顺序比较两个版本，输出 JSON、Markdown PR 评论和完全离线的 3D 偏差热力图 HTML，并在门禁未通过时返回约定的非零退出码。
 
-> [v0.1.0 release](https://github.com/jokerjokerx/stepdiff/releases/tag/v0.1.0) includes the CAD comparison. The no-install `review.py` workflow is on `main`, not in that release.
+> [GitHub Release v0.2.0](https://github.com/jokerjokerx/stepdiff/releases/tag/v0.2.0) includes the CAD comparison, CSV export, input verification, and offline 3D reports. Get the wheel or sdist from its Assets; this version is not published to PyPI. For the no-install `review.py` entry point, use the full GitHub source ZIP, not the wheel or sdist.
 >
 > 本 README 描述的是 **`main` 当前实现**；[ENGINEERING_SPEC.md](ENGINEERING_SPEC.md) 是最初的设计草案，个别细节（如 L1 指标清单、表面距离查询方式）已被实现演进取代，以本 README 与源码为准。
 
@@ -82,7 +82,7 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 
 | 命令 | 说明 |
 | --- | --- |
-| `stepdiff --version` / `stepdiff version` | 打印 `stepdiff 0.1.0`。 |
+| `stepdiff --version` / `stepdiff version` | 打印当前安装版本（例如 `stepdiff 0.2.0`）。 |
 | `stepdiff compare BASE HEAD [OPTIONS]` | 比较两个 STEP，生成新的比较报告。 |
 | `stepdiff verify-inputs REPORT.json [--base FILE] [--head FILE]` | 核对显式提供的一侧或两侧输入是否与报告记录的原始文件字节相符。 |
 | `stepdiff export-csv REPORT.json -o changes.csv [--only-gated]` | 把已有 JSON 转成逐实例的变更 CSV，不重新跑 CAD。 |

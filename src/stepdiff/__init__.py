@@ -2,7 +2,7 @@
 
 SCHEMA_VERSION = "1.0"
 TOOL_NAME = "stepdiff"
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.2.0"
 
 __all__ = ["SCHEMA_VERSION", "TOOL_NAME", "TOOL_VERSION", "__version__"]
 __version__ = TOOL_VERSION

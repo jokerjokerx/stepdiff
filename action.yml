@@ -67,7 +67,7 @@ inputs:
   stepdiff-version:
     description: >-
       Optional exact version assertion for the package in the selected Action
-      checkout (e.g. "0.1.0"). Empty accepts that checkout. Unlike the old v1
+      checkout (e.g. "0.2.0"). Empty accepts that checkout. Unlike the old v1
       input, this does not select or install a separate release from PyPI.
       Pin the uses: ref to an audited full commit SHA to select the implementation.
     required: false
