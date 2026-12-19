@@ -598,6 +598,22 @@ def _assert_single_side_selection(page, part_id, present, absent, side_name):
     assert _visible(page) == []
     assert f"该零件只存在于{side_name}" in hint.inner_text(timeout=1_000)
     assert "叠加" in hint.inner_text()
+    assert f"仅{side_name}" in hint.inner_text()
+    # The full message must be painted inside the viewport, not underneath
+    # the opaque legend. Check each wrapped line, not the union rectangle.
+    assert hint.evaluate("""(hint) => {
+      const range = document.createRange();
+      range.selectNodeContents(hint);
+      const lines = [...range.getClientRects()];
+      const viewport = document.querySelector('#viewport').getBoundingClientRect();
+      const legend = document.querySelector('#legend').getBoundingClientRect();
+      return lines.length > 0 && lines.every(line =>
+        line.width > 0 && line.height > 0 &&
+        line.left >= viewport.left && line.right <= viewport.right &&
+        line.top >= viewport.top && line.bottom <= viewport.bottom &&
+        (line.right <= legend.left || legend.right <= line.left ||
+         line.bottom <= legend.top || legend.bottom <= line.top));
+    }"""), "part guidance is clipped by the viewport or covered by the legend"
     assert page.evaluate("window.__stepdiffViewer.snapshot().nonBackgroundPixels") == 0
 
     page.select_option("#overlayMode", present)
@@ -618,9 +634,10 @@ def test_one_sided_parts_explain_empty_view_in_generated_report(viewer_session):
         context.close()
 
 
-def test_recorded_pages_demo_has_selection_hint(viewer_session, project_root):
+@pytest.mark.parametrize("width", [430, 800, 1180, 1440])
+def test_recorded_pages_demo_has_selection_hint(viewer_session, project_root, width):
     demo = project_root / "examples" / "demo" / "diff_3d.html"
-    context = viewer_session["browser"].new_context(viewport={"width": 1180, "height": 840})
+    context = viewer_session["browser"].new_context(viewport={"width": width, "height": 840})
     page, errors, console_errors, requests = _open(context, demo)
     try:
         _assert_single_side_selection(page, "Gearbox/Sensor", "head", "base", "当前 Head")
