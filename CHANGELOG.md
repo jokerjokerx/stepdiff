@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- [NIST FTC/STC AP242 对照](docs/verification/nist-ftc-stc.md)记录五组名义同几何样例与十次自比，分开报告装配配对、拓扑、未测和采样超限，不改变门禁。
+- [NIST FTC/STC AP242 对照](docs/verification/nist-ftc-stc.md)记录五组名义同几何样例与十次自比，分开报告装配配对、拓扑、未测和采样超限，不改变门禁。 另附 10 号样例的离线 B-rep 见证点与配准对采样偏差的影响。
 - 已保存的 schema 1.0 报告可用 `export-csv --surface-evidence` 增加拓扑和采样表面证据列，区分未超限、超限和未测量；旧 CSV 格式、报告与门禁都不变。安装 CLI 和源码 `review.py` 均支持。
 - [历史 AS1 跨 CAD 对照](docs/verification/as1-stepnet.md)：公开样例哈希、两次自比、一次跨导出与齿轮箱对照；分开解释拓扑计数、采样表面、实例匹配和门禁原因。
 
