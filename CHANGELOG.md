@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 已保存的 schema 1.0 报告可用 `export-csv --surface-evidence` 增加拓扑和采样表面证据列，区分未超限、超限和未测量；旧 CSV 格式、报告与门禁都不变。安装 CLI 和源码 `review.py` 均支持。
 - [历史 AS1 跨 CAD 对照](docs/verification/as1-stepnet.md)：公开样例哈希、两次自比、一次跨导出与齿轮箱对照；分开解释拓扑计数、采样表面、实例匹配和门禁原因。
 
 ### Changed

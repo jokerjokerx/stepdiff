@@ -148,9 +148,12 @@ def export_csv(
     report: Path = typer.Argument(..., help="已有的 STEP-Diff report.json；无需原始 STEP 文件。"),
     out: Path = typer.Option(..., "--out", "-o", help="新 CSV 文件（不会覆盖已有文件）。"),
     only_gated: bool = typer.Option(False, "--only-gated", help="只导出触发门禁的实例。"),
+    surface_evidence: bool = typer.Option(
+        False, "--surface-evidence", help="附加拓扑变化和已记录的采样表面证据列，不重新计算。"
+    ),
 ) -> None:
     """将离线 JSON 报告导出为可在 Excel 筛选的变更清单，不重新比较。"""
-    raise typer.Exit(code=run_export_csv(report, out, only_gated))
+    raise typer.Exit(code=run_export_csv(report, out, only_gated, surface_evidence=surface_evidence))
 
 
 @app.command()
