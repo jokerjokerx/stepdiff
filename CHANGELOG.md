@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [历史 AS1 跨 CAD 对照](docs/verification/as1-stepnet.md)：公开样例哈希、两次自比、一次跨导出与齿轮箱对照；分开解释拓扑计数、采样表面、实例匹配和门禁原因。
+
 ### Changed
 
 - README 的发布入口补充 wheel 安装、校验与完整源码样例；历史 3D 报告中的版本号不会被当作当前安装版本。（[#20](https://github.com/jokerjokerx/stepdiff/pull/20)）
