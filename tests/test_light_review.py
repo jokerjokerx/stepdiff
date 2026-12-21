@@ -28,10 +28,13 @@ def test_offline_help_exposes_only_saved_report_commands(project_root, tmp_path)
 
 
 @pytest.mark.parametrize("gated,expected_rows", [(False, 4), (True, 1)])
-def test_light_and_installed_csv_match_byte_for_byte(project_root, tmp_path, gated, expected_rows):
+@pytest.mark.parametrize("surface_evidence", [False, True])
+def test_light_and_installed_csv_match_byte_for_byte(project_root, tmp_path, gated, expected_rows, surface_evidence):
     source = project_root / "examples/demo/report.json"
     output = tmp_path / "审阅结果.csv"
     args = ["export-csv", str(source), "-o", str(output)] + (["--only-gated"] if gated else [])
+    if surface_evidence:
+        args.append("--surface-evidence")
     regular = CliRunner().invoke(app, args)
     assert regular.exit_code == 0, regular.output
     expected_bytes = output.read_bytes()
@@ -40,7 +43,12 @@ def test_light_and_installed_csv_match_byte_for_byte(project_root, tmp_path, gat
     assert clean.returncode == 0, clean.stderr
     assert output.read_bytes() == expected_bytes
     with output.open(encoding="utf-8-sig", newline="") as stream:
-        assert len(list(csv.DictReader(stream))) == expected_rows
+        review_rows = list(csv.DictReader(stream))
+    assert len(review_rows) == expected_rows
+    if surface_evidence:
+        blocker = next(row for row in review_rows if row["gate_failed"] == "true")
+        assert blocker["surface_status"] == "over_tolerance"
+        assert float(blocker["hausdorff_mm"]) > float(blocker["surface_tolerance_mm"])
     assert clean.stdout == regular.stdout
     assert standalone(project_root, tmp_path, *args).returncode == 3
     assert output.read_bytes() == expected_bytes
@@ -73,12 +81,13 @@ runpy.run_path(sys.argv[0], run_name="__main__")
     result = subprocess.run(
         [sys.executable, "-I", "-S", "-B", "-X", "utf8", "-c", guard,
          str(project_root / "review.py"), "export-csv", str(project_root / "examples/demo/report.json"),
-         "--only-gated", "-o", str(out)],
+         "--only-gated", "--surface-evidence", "-o", str(out)],
         cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=20,
     )
     assert result.returncode == 0, result.stderr
     with out.open(encoding="utf-8-sig", newline="") as f:
-        assert [r["head_path"] for r in csv.DictReader(f)] == ["Gearbox/SubAsm/Bracket"]
+        [row] = csv.DictReader(f)
+        assert (row["head_path"], row["surface_status"]) == ("Gearbox/SubAsm/Bracket", "over_tolerance")
 
 
 def test_light_default_windows_pipe_can_print_non_ascii_csv_confirmation(project_root, tmp_path):

@@ -142,6 +142,16 @@ python -m stepdiff export-csv examples/demo/report.json -o out/blockers.csv --on
 - `gate_failed` 是**本行**是否触发门禁，不是整个报告的结论。导出成功一律退出 0，不重新判定门禁；`compare` 的 0/2/3 约定不变。输入非法或目标已存在时导出返回 3，不覆盖旧文件。
 - CSV 使用带 BOM 的 UTF-8，含逗号、引号和换行的名称按标准 CSV 转义。可能被表格软件当成公式的文本会加前导单引号；需要原始值时以 JSON 为准。
 
+从当前源码安装的 CLI 或源码根目录的 `python review.py` 还可带 `--surface-evidence`：
+
+```sh
+python review.py export-csv examples/demo/report.json -o out/surface-blockers.csv --only-gated --surface-evidence
+```
+
+- 不传此选项时仍是原来的 8 列。开启后增加四列：`topology_changed`（B-rep 计数是否变化）、`surface_status`（采样状态）、`hausdorff_mm`（采样表面距离）、`surface_tolerance_mm`（这行比较使用的阈值）。
+- 数值只在报告实际完成采样时填入。状态为 `within_tolerance`（未超限）、`over_tolerance`（超限）、`fast_path`（报告走几何快路径、未采样）、`not_computed`（没有完成采样）、`not_recorded`（报告缺该字段）或 `not_applicable`（新增/删除，未配对）。拓扑字段缺失或未配对时留空，不写 `false`。
+- `topology_changed=true` 且 `surface_status=within_tolerance` 表示拓扑计数变了、采样表面未超限；看 `gate_reason` 确认是否还有其他阻断原因。采样未超限不证明等形，超限也不等于门禁已阻断（表面门禁可关闭）。以 JSON 记录的状态为准，舍入后的 CSV 数字不重新判定。可对照[历史 AS1 实测](docs/verification/as1-stepnet.md)。
+
 ## 输入、装配展开与三级对齐
 
 ### STEP 读取

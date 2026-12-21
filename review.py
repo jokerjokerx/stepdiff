@@ -22,6 +22,7 @@ def main() -> int:
     export.add_argument("report", type=Path)
     export.add_argument("-o", "--out", required=True, type=Path)
     export.add_argument("--only-gated", action="store_true")
+    export.add_argument("--surface-evidence", action="store_true", help="Add recorded topology and surface evidence.")
     verify = subs.add_parser("verify-inputs", help="Check the bytes of one or both local files.", allow_abbrev=False)
     verify.add_argument("report", type=Path)
     verify.add_argument("--base", type=Path)
@@ -29,7 +30,7 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.command == "export-csv":
-        return run_export_csv(args.report, args.out, args.only_gated)
+        return run_export_csv(args.report, args.out, args.only_gated, surface_evidence=args.surface_evidence)
     return run_verify_inputs(args.report, args.base, args.head)
 
 

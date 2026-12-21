@@ -34,9 +34,11 @@ def run_verify_inputs(report: Path, base: Path | None, head: Path | None) -> int
     return EXIT_INPUT_MISMATCH if any(c.actual != c.expected for c in checks) else 0
 
 
-def run_export_csv(report: Path, out: Path, only_gated: bool) -> int:
+def run_export_csv(
+    report: Path, out: Path, only_gated: bool, *, surface_evidence: bool = False
+) -> int:
     try:
-        count = export_changes(report, out, only_gated)
+        count = export_changes(report, out, only_gated, surface_evidence=surface_evidence)
     except FileExistsError:
         return _error(f"目标已存在：{out}；请指定新文件。")
     except (OSError, ValueError) as exc:
