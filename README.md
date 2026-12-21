@@ -375,7 +375,7 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 - 最终代码的 docs-qa 一次完整运行（含导入、夹具生成与两个场景）进程 wall 约 6.34 s；脚本内第二阶段引擎计时 `timing_ms` 为 `total 1008.091 ms`（alignment 12.693 / parts 995.397），identical 为 `total 113.326 ms`（alignment 15.919 / parts 97.407），与表中 compare 列一致（轻微舍入差）。
 - **目标对照**：`<5 s` 目标对 200 零件在两种场景均满足；L3 精确精修使单原型 `compare` 从 ingest 优化后约 0.58 s / 旧基线约 0.64 s 变为 0.97–1.02 s（单个原型对齐约 0.73–0.78 s，lead 数据），但整装配总耗时仍为 1.19–1.27 s / 2.07–2.13 s。旧文件（baseline/after）保留用于显示优化轨迹，**不代表最终代码**。
-- 目标“跨 CAD 软件重导出 0 假阳性”只在 OCP 重导出 / 英寸单位往返场景验证（场景 01 / 11 与上述 identical 基准），并未在 SolidWorks / NX / Creo / Fusion 上实测。
+- 同几何负例覆盖 OCP 重导出 / 英寸往返（场景 01 / 11）。另有[历史 AS1 的真实跨导出对照](docs/verification/as1-stepnet.md)：AutoCAD 2000 → Unigraphics 16.0 配对全部 18 个实例，但 12 个仅因拓扑阻断、6 个螺栓实例还存在超限体积和表面偏差；不能把这对文件当作几何等价的负例。
 - 仅压测 200 个实例；超过 200 零件未做基准。表面计算按原型对缓存，实例数翻倍主要体现在 mesh 与渲染/复制，未单独测量。
 
 ## 测试与基准
@@ -423,7 +423,7 @@ python benchmarks\bench_200_parts.py
 - **验证边界**：模板检查覆盖任务权限、同仓条件、工件和退出码；不使用外部贡献者 PR 测试权限，不把模拟的超长评论边界当作 GitHub API 的实测结论。
 - **Playwright 浏览器依赖**：浏览器用例需要 Playwright 与带 WebGL 的 Chrome/Edge（或 `STEPDIFF_BROWSER` 指定路径）；否则 skip。仓库内历史截图来自 Windows；[专用 Ubuntu 无头 Chrome 测试](https://github.com/jokerjokerx/stepdiff/actions/workflows/viewer-tests.yml) 另外验证离线 WebGL 渲染与键鼠操作，不能证明所有浏览器、显卡或读屏软件都兼容。浏览器测试并不修改 `pyproject.toml` 的 test extras（`playwright` 是可选依赖）。
 - **平台与规模**：`requires-python >= 3.11`，[包测试](https://github.com/jokerjokerx/stepdiff/actions/workflows/python-tests.yml) 在 Ubuntu 24.04 与 Windows Server 2025 上用 Python 3.12 运行。本文的历史性能数据来自 Windows 11 + Python 3.14.3，不是跨平台性能保证；未覆盖 macOS。基准上限 200 零件，更大装配无性能数据。
-- **跨 CAD 假阳性**：只验证了同 OCP 重导出与 INCH 单位往返；其他 CAD 软件导出的 STEP 可能带来实体拆分/合并、名称、容差与 B-rep 差异，未验证 0 假阳性承诺。文件头明确写出时单位换算可靠；缺少文件头或全局单位上下文时部分几何依赖 OCP 默认（mm），解析器会给出 `warnings`。
+- **跨 CAD 假阳性**：同 OCP 重导出与 INCH 单位往返是受控负例；[历史 AS1](docs/verification/as1-stepnet.md) 只检验一对 1999 年导出的 STEP，不能推出当前 SolidWorks / NX / Creo / Fusion 的误报率，也不承诺 0 假阳性。文件头明确写出时单位换算可靠；缺少文件头或全局单位上下文时部分几何依赖 OCP 默认（mm），解析器会给出 `warnings`。
 - **规范化哈希**：`canonical_hash` 基于实体引用图结构和字符串字面量规范化，不包含数值语义归一化（例如 `1.0` 与 `1.000` 的文本差异、重排的相同实体文本可能改变哈希）；它是文本/结构指纹，不是几何等价证明。跨文件实体编号重排的复杂性由 WL 64 轮近似处理。
 - **HTML 热力图上限**：`heatmap_vertices` 仅限制每条网格用于着色展示的顶点数（超出时按实现截断显示），不改变用于对齐的采样与精确距离；巨型模型的 HTML 体积与离线浏览器内存不在基准覆盖范围内。
 - **单边比较**：`compare` 必须同时给两个 STEP；只改/删一个文件时请用 `empty_baseline`（无 `--allow-fail`）。
