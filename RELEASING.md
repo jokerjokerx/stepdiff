@@ -1,6 +1,6 @@
 # 发布手册（RELEASING）
 
-> **v0.2.0 只发 GitHub Release**：从验证通过的合并提交构建并核对 wheel、sdist 与 SHA-256 清单，建立对应 GitHub 发行版。不移动旧 `v0.1.0` 或 `v1` 标签，不运行下面的 TestPyPI、PyPI 或 Marketplace 发布步骤。以下正文为 v0.1.0 的历史流程。
+> **v0.2.1 与 v0.2.0 均只发 GitHub Release**：从验证通过的合并提交构建并核对 wheel、sdist 与 SHA-256 清单，建立对应 GitHub 发行版。不移动已有 Git 标签（包括 `v0.2.0`、`v0.1.0` 和 `v1`），不运行下面的 TestPyPI、PyPI 或 Marketplace 发布步骤。以下正文为 v0.1.0 的历史流程。
 
 本手册面向 **stepdiff 0.1.0 的首次公开发布**，读者是仓库 owner。命令在项目根目录（`pyproject.toml` 所在目录）以 Windows PowerShell 为主（本机实测环境：Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1）；`python` 指 Python >= 3.11 解释器，本机可用 `C:\Python314\python.exe` 或等价方式调用。Linux / macOS 下把 `\` 路径分隔符、`.venv\Scripts\python.exe` 换成对应写法即可。`jokerjokerx` 是 GitHub owner 占位符，发布前须替换成真实用户名。
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-21
+
+GitHub Release only. The installed CLI and full-source `review.py` both export the new surface evidence columns. Schema 1.0, comparison exit codes and gate policy are unchanged; no PyPI publish or moving Action tags.
+
 ### Added
 
 - [NIST FTC/STC AP242 对照](docs/verification/nist-ftc-stc.md)记录五组名义同几何样例与十次自比，分开报告装配配对、拓扑、未测和采样超限，不改变门禁。 另附 10 号样例的离线 B-rep 见证点与配准对采样偏差的影响。
@@ -85,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **实测环境有限**：仅 Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1；Python 3.11、ubuntu-latest / GitHub Actions runner 与真实 GitHub Actions 工作流均未实跑。
 - L2 同形歧义、手性签名对无顶点形状退化等更多细节见 `README.md` 与 `docs/VERIFICATION.md`。
 
-[Unreleased]: https://github.com/jokerjokerx/stepdiff/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/jokerjokerx/stepdiff/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/jokerjokerx/stepdiff/releases/tag/v0.2.1
 [0.2.0]: https://github.com/jokerjokerx/stepdiff/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jokerjokerx/stepdiff/releases/tag/v0.1.0

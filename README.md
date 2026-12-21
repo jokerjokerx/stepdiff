@@ -2,13 +2,13 @@
 
 **STEP-Diff compares two STEP assemblies and tells a reviewer which parts changed and which changes exceed the project’s policy.** In the included gearbox example, only the bracket trips the gate: its measured surface deviation is 2.9674 mm against a 0.0604 mm limit. This flags a change for review; it does not certify that the parts fit.
 
-- **[Open the interactive gearbox report](https://jokerjokerx.github.io/stepdiff/examples/demo/diff_3d.html)** in your browser. Select **Bracket** to inspect the flagged change. No installation or file upload. For offline use, [download the full v0.2.0 source ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.0.zip) and open `examples/demo/diff_3d.html`.
+- **[Open the interactive gearbox report](https://jokerjokerx.github.io/stepdiff/examples/demo/diff_3d.html)** in your browser. Select **Bracket** to inspect the flagged change. No installation or file upload. For offline use, [download the full v0.2.1 source ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.1.zip) and open `examples/demo/diff_3d.html`.
 - **[Install the CLI and compare two STEP files](#安装)**. To repeat the gearbox example, get the full source ZIP above; the wheel does not include the STEP inputs. Exit **2** is expected for this example.
 - **[Review a saved report without installing CAD](#安装)** from the root of the full source ZIP, with Python 3.11+: `python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated` exports one row, for the bracket.
 
 **让 PR 里的 STEP 变更像代码 diff 一样可审阅、可门禁。** STEP-Diff 以无头（headless）方式读取 AP214 / AP242 STEP 装配，按“装配对齐 → 几何/拓扑/位置/名称/表面偏差 → 策略门禁”的顺序比较两个版本，输出 JSON、Markdown PR 评论和完全离线的 3D 偏差热力图 HTML，并在门禁未通过时返回约定的非零退出码。
 
-> [GitHub Release v0.2.0](https://github.com/jokerjokerx/stepdiff/releases/tag/v0.2.0) includes the CAD comparison, CSV export, input verification, and offline 3D reports. Get the wheel or sdist from its Assets; this version is not published to PyPI. For the no-install `review.py` entry point, use the full GitHub source ZIP, not the wheel or sdist.
+> [GitHub Release v0.2.1](https://github.com/jokerjokerx/stepdiff/releases/tag/v0.2.1) includes the CAD comparison, optional surface evidence in CSV exports, input verification, and offline 3D reports. Get the wheel or sdist from its Assets; this version is not published to PyPI. For the no-install `review.py` entry point, use the full GitHub source ZIP, not the wheel or sdist.
 >
 > 本 README 描述的是 **`main` 当前实现**；[ENGINEERING_SPEC.md](ENGINEERING_SPEC.md) 是最初的设计草案，个别细节（如 L1 指标清单、表面距离查询方式）已被实现演进取代，以本 README 与源码为准。
 
@@ -29,7 +29,7 @@ v0.1.0 阶段的历史实测（Windows 11 + Python 3.14.3 + cadquery-ocp 8.0.1.1
 
 ### 只审阅已有报告：不用 pip
 
-如果只想看 3D 结果，直接打开报告里的 `diff_3d.html` 即可，连 Python 也不需要。要导出表格或核对原件，[下载 v0.2.0 完整源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.0.zip) 并解压，或克隆仓库；保留根目录的 `review.py` 和旁边的 `src/`。使用 Python 3.11+，在源码根目录运行：
+如果只想看 3D 结果，直接打开报告里的 `diff_3d.html` 即可，连 Python 也不需要。要导出表格或核对原件，[下载 v0.2.1 完整源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.1.zip) 并解压，或克隆仓库；保留根目录的 `review.py` 和旁边的 `src/`。使用 Python 3.11+，在源码根目录运行：
 
 ```sh
 python review.py export-csv examples/demo/report.json -o out/blockers.csv --only-gated
@@ -44,20 +44,20 @@ python review.py verify-inputs examples/demo/report.json --head examples/demo/he
 
 完整引擎的核心依赖：`cadquery-ocp>=8.0`、`numpy>=1.26`、`scipy>=1.11`、`typer>=0.12`、`rich>=13.7`。`[test]` 会安装 pytest 和 PyYAML；浏览器用例可选依赖 `playwright` 与带 WebGL 的 Chrome/Edge。
 
-**从 GitHub 下载发布版（无需克隆）：** 下载 [v0.2.0 wheel](https://github.com/jokerjokerx/stepdiff/releases/download/v0.2.0/stepdiff-0.2.0-py3-none-any.whl)，按 [SHA256SUMS.txt](https://github.com/jokerjokerx/stepdiff/releases/download/v0.2.0/SHA256SUMS.txt) 中 wheel 对应的一行核验。激活虚拟环境后，在下载目录运行：
+**从 GitHub 下载发布版（无需克隆）：** 下载 [v0.2.1 wheel](https://github.com/jokerjokerx/stepdiff/releases/download/v0.2.1/stepdiff-0.2.1-py3-none-any.whl)，按 [SHA256SUMS.txt](https://github.com/jokerjokerx/stepdiff/releases/download/v0.2.1/SHA256SUMS.txt) 中 wheel 对应的一行核验。激活虚拟环境后，在下载目录运行：
 
 ```sh
-python -m pip install ./stepdiff-0.2.0-py3-none-any.whl
+python -m pip install ./stepdiff-0.2.1-py3-none-any.whl
 python -m stepdiff --version
 ```
 
-预期显示 `stepdiff 0.2.0`。本项目没有把此版本发布到 PyPI，不要使用裸包名 `pip install stepdiff`。
+预期显示 `stepdiff 0.2.1`。本项目没有把此版本发布到 PyPI，不要使用裸包名 `pip install stepdiff`。
 
 **从源码安装：** 已解压完整 GitHub 源码 ZIP 或克隆仓库时，才在包含 `pyproject.toml` 的目录运行 `python -m pip install .`。只有开发或运行测试时才需要 `python -m pip install -e ".[test]"`。安装后可使用控制台脚本 `stepdiff`；若脚本不在 `PATH`，用 `python -m stepdiff` 完全等价。v0.1.0 历史 Windows 验证所用依赖版本：cadquery-ocp 8.0.1.1、numpy 2.5.0、scipy 1.18.1、typer 0.27.1、rich 13.9.4、pytest 9.2.0、playwright 1.64.1（Windows 11 NT 10.0.26320）。
 
 ## 快速开始
 
-先解压[完整 v0.2.0 源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.0.zip)，从解压的源码根目录运行下面的演示。**wheel 和 Python sdist 不含 `examples/demo/`**；公开 HTML 里的 `v0.1.0` 是当时生成报告的版本，不是当前 CLI 的版本。基准与 Head 故意触发 1 项门禁失败，**预期退出码 2**：
+先解压[完整 v0.2.1 源码 ZIP](https://github.com/jokerjokerx/stepdiff/archive/refs/tags/v0.2.1.zip)，从解压的源码根目录运行下面的演示。**wheel 和 Python sdist 不含 `examples/demo/`**；公开 HTML 里的 `v0.1.0` 是当时生成报告的版本，不是当前 CLI 的版本。基准与 Head 故意触发 1 项门禁失败，**预期退出码 2**：
 
 ```powershell
 python -m stepdiff compare examples\demo\base.step examples\demo\head.step `
@@ -86,10 +86,10 @@ stepdiff compare examples/demo/base.step examples/demo/head.step \
 
 | 命令 | 说明 |
 | --- | --- |
-| `stepdiff --version` / `stepdiff version` | 打印当前安装版本（例如 `stepdiff 0.2.0`）。 |
+| `stepdiff --version` / `stepdiff version` | 打印当前安装版本（例如 `stepdiff 0.2.1`）。 |
 | `stepdiff compare BASE HEAD [OPTIONS]` | 比较两个 STEP，生成新的比较报告。 |
 | `stepdiff verify-inputs REPORT.json [--base FILE] [--head FILE]` | 核对显式提供的一侧或两侧输入是否与报告记录的原始文件字节相符。 |
-| `stepdiff export-csv REPORT.json -o changes.csv [--only-gated]` | 把已有 JSON 转成逐实例的变更 CSV，不重新跑 CAD。 |
+| `stepdiff export-csv REPORT.json -o changes.csv [--only-gated] [--surface-evidence]` | 把已有 JSON 转成逐实例的变更 CSV，不重新跑 CAD。 |
 | `stepdiff init [DIR] [--force/-f] [--workflow/--no-workflow]` | 在 `DIR`（默认当前目录，必须已存在）写入默认 `.stepdiff.toml`，并默认写入 `.github/workflows/stepdiff.yml`。已存在的普通文件默认跳过，可用 `--force` 覆盖；`--no-workflow` 不检查也不写工作流。如果请求的目标被目录占用、父路径不是目录，或路径上存在断开的链接，会先退出 3，不写模板。 |
 | `stepdiff validate [POLICY]` | 校验指定策略；省略 `POLICY` 时校验内置默认策略。只校验，不比较。 |
 | `python -m stepdiff.reporters.empty_baseline {added,removed} STEP [OPTIONS]` | 与空模型做单边比较（新增或删除文件）。 |
@@ -142,7 +142,7 @@ python -m stepdiff export-csv examples/demo/report.json -o out/blockers.csv --on
 - `gate_failed` 是**本行**是否触发门禁，不是整个报告的结论。导出成功一律退出 0，不重新判定门禁；`compare` 的 0/2/3 约定不变。输入非法或目标已存在时导出返回 3，不覆盖旧文件。
 - CSV 使用带 BOM 的 UTF-8，含逗号、引号和换行的名称按标准 CSV 转义。可能被表格软件当成公式的文本会加前导单引号；需要原始值时以 JSON 为准。
 
-从当前源码安装的 CLI 或源码根目录的 `python review.py` 还可带 `--surface-evidence`：
+从 v0.2.1 wheel 安装的 CLI 或完整 v0.2.1 源码根目录的 `python review.py` 还可带 `--surface-evidence`：
 
 ```sh
 python review.py export-csv examples/demo/report.json -o out/surface-blockers.csv --only-gated --surface-evidence
@@ -359,7 +359,7 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 5. 几何门禁仍按原退出码判定。即使几何门禁未通过，已有报告仍可用于查看原因。
 6. 同仓库普通 PR 另起评论任务：只下载**本次运行**的固定工件，不检出或运行 PR 代码；只把 `pr_comment.md` 当 Markdown 读取。评论过长时截断并附运行链接。任务只更新 github-actions 机器人自己发过、以报告标记开头的评论；没有就新建。评论发布状态不会覆盖几何门禁。
 
-**升级已有模板**：已经发布的 v0.1.0 / v0.2.0 安装包仍会生成各自的旧模板；这里的隔离目录更新来自当前源码或后续发行版。已有工作流不会被普通 `init` 覆盖。要采用更新，可以只比对并复制[下游工作流模板](src/stepdiff/assets/stepdiff.yml)，保留自定义 `.stepdiff.toml` 和仓库设置；不要无审阅地用 `init --force` 同时覆盖策略。如果自定义步骤曾直接读取 checkout 内的 `stepdiff-out/`，在同一分析任务改用 `${{ steps.compare.outputs.report_dir }}`；跨任务仍下载同名 `stepdiff-reports` 工件。将来升级引擎时由维护者审核新官方发行提交，替换安装行中的完整 SHA，先用已知应通过/应阻断的样例复验，再合并。不要从 PR 的配置文件自动选择安装版本。
+**升级已有模板**：已经发布的 v0.1.0 / v0.2.0 安装包仍会生成各自的旧模板；这里的隔离目录更新包含在 v0.2.1 中。已有工作流不会被普通 `init` 覆盖。要采用更新，可以只比对并复制[下游工作流模板](src/stepdiff/assets/stepdiff.yml)，保留自定义 `.stepdiff.toml` 和仓库设置；不要无审阅地用 `init --force` 同时覆盖策略。如果自定义步骤曾直接读取 checkout 内的 `stepdiff-out/`，在同一分析任务改用 `${{ steps.compare.outputs.report_dir }}`；跨任务仍下载同名 `stepdiff-reports` 工件。将来升级引擎时由维护者审核新官方发行提交，替换安装行中的完整 SHA，先用已知应通过/应阻断的样例复验，再合并。不要从 PR 的配置文件自动选择安装版本。
 
 **Fork 和 Dependabot**：保留 Action 摘要、可下载报告和几何门禁；不启动带评论写权限的任务，无需给 fork 开写权限，也无需 `pull_request_target`。修改工作流本身仍应由维护者审阅。
 
