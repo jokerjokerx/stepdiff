@@ -385,7 +385,7 @@ python -m stepdiff.reporters.empty_baseline removed path\to\old.step `
 
 - 最终代码的 docs-qa 一次完整运行（含导入、夹具生成与两个场景）进程 wall 约 6.34 s；脚本内第二阶段引擎计时 `timing_ms` 为 `total 1008.091 ms`（alignment 12.693 / parts 995.397），identical 为 `total 113.326 ms`（alignment 15.919 / parts 97.407），与表中 compare 列一致（轻微舍入差）。
 - **目标对照**：`<5 s` 目标对 200 零件在两种场景均满足；L3 精确精修使单原型 `compare` 从 ingest 优化后约 0.58 s / 旧基线约 0.64 s 变为 0.97–1.02 s（单个原型对齐约 0.73–0.78 s，lead 数据），但整装配总耗时仍为 1.19–1.27 s / 2.07–2.13 s。旧文件（baseline/after）保留用于显示优化轨迹，**不代表最终代码**。
-- 同几何负例覆盖 OCP 重导出 / 英寸往返（场景 01 / 11）。另有[历史 AS1 的真实跨导出对照](docs/verification/as1-stepnet.md)：AutoCAD 2000 → Unigraphics 16.0 配对全部 18 个实例，但 12 个仅因拓扑阻断、6 个螺栓实例还存在超限体积和表面偏差；不能把这对文件当作几何等价的负例。
+- 同几何负例覆盖 OCP 重导出 / 英寸往返（场景 01 / 11）。另有[历史 AS1 的真实跨导出对照](docs/verification/as1-stepnet.md)：AutoCAD 2000 → Unigraphics 16.0 配对全部 18 个实例，但 12 个仅因拓扑阻断、6 个螺栓实例还存在超限体积和表面偏差；不能把这对文件当作几何等价的负例。 [NIST 名义同几何的 AP242 样例](docs/verification/nist-ftc-stc.md)补充了五组对照：默认策略均阻断，原因包括未配对、拓扑和未测，不能用作现代 CAD 的误报率。
 - 仅压测 200 个实例；超过 200 零件未做基准。表面计算按原型对缓存，实例数翻倍主要体现在 mesh 与渲染/复制，未单独测量。
 
 ## 测试与基准
