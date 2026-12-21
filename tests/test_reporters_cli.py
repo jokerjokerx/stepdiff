@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -107,6 +109,73 @@ def test_markdown_report_pass_shows_no_changes(built):
     assert "无零件级几何 / 位置 / 名称变化" in md
     assert "门禁未通过原因" not in md
     assert "变更明细" not in md
+
+
+def test_markdown_keeps_empty_step_self_compare_blocker(tmp_path):
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    empty = TopoDS_Compound()
+    BRep_Builder().MakeCompound(empty)
+    model = emit_step(tmp_path / "assembly.step", [Node("Panel", make_box()), Node("EmptyImport", empty)])
+    md_path = tmp_path / "review.md"
+    json_path = tmp_path / "report.json"
+    outcome = runner.invoke(app, ["compare", str(model), str(model), "--md", str(md_path), "--json", str(json_path)])
+    assert outcome.exit_code == 2, outcome.output
+    report = json.loads(json_path.read_text(encoding="utf-8"))
+    assert report["summary"]["counts"]["unchanged"] == 2
+    assert report["summary"]["gate"]["failed_count"] == 1
+    empty_part = next(p for p in report["parts"] if p["name"] == "EmptyImport")
+    assert empty_part["status"] == "unchanged"
+    assert all(v == 0 for v in empty_part["topology"]["base"].values())
+    assert not empty_part["surface"]["computed"] and not empty_part["surface"]["identical"]
+
+    md = md_path.read_text(encoding="utf-8")
+    assert "未确认几何 / BOM 变化（有表面检查未完成）" in md
+    rows = [line for line in md.splitlines() if line.startswith("| EmptyImport |")]
+    [row] = rows
+    assert "门禁阻断（未确认变更）" in row
+    assert "表面检查未完成（两侧导入拓扑为空）" in row
+    assert "0.0000 mm" not in row and "| Panel |" not in md
+
+    policy = tmp_path / "no-surface-gate.toml"
+    policy.write_text("[gate]\nhausdorff = false\n", encoding="utf-8")
+    ungated = tmp_path / "ungated.md"
+    outcome = runner.invoke(app, ["compare", str(model), str(model), "--policy", str(policy), "--md", str(ungated)])
+    assert outcome.exit_code == 0, outcome.output
+    assert "| EmptyImport |" not in ungated.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("topology,label", [
+    (None, "表面检查未完成（无可用测值）"),  # Old report has no topology section.
+    ({"base": {"faces": 0, "edges": 1}, "head": {"faces": 6}}, "表面检查未完成（基线导入拓扑无面）"),
+    ({"base": {"faces": False}, "head": {}}, "表面检查未完成（无可用测值）"),
+    ({"base": {"faces": 6}, "head": {"faces": 7}}, "表面检查未完成（无可用测值）"),
+])
+def test_markdown_only_reports_recorded_surface_limits(built, topology, label):
+    source = built["bad"]
+    report = copy.deepcopy(source.report)
+    p = next(p for p in report["parts"] if p["name"] == "Bracket")
+    p["surface"].update(computed=False, identical=False, exceeded=False, skipped_reason="synthetic failure")
+    if topology is None:
+        del p["topology"]
+    else:
+        p["topology"] = topology
+    md = render_markdown(SimpleNamespace(report=report, policy=source.policy))
+    [row] = [line for line in md.splitlines() if line.startswith("| Bracket |")]
+    assert label in row
+    assert "数值错误" not in row and "0.0000 mm" not in row
+
+
+def test_markdown_legacy_missing_surface_status_does_not_infer_no_geometry(built):
+    source = built["bad"]
+    report = copy.deepcopy(source.report)
+    p = next(p for p in report["parts"] if p["name"] == "Bracket")
+    p["surface"] = {}
+    p["topology"]["base"] = {"faces": 0}
+    md = render_markdown(SimpleNamespace(report=report, policy=source.policy))
+    [row] = [line for line in md.splitlines() if line.startswith("| Bracket |")]
+    assert "表面检查未完成" not in row and "导入拓扑" not in row
 
 
 # ---------------------------------------------------------------------------

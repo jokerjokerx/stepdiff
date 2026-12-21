@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Markdown 审阅会列出未确认变更却触发门禁的配对件。表面未完成时区分已记录的空导入拓扑、无面和原因未确定（无可用测值），不会把未测当成偏差为零；比较与门禁规则不变。
 - CAD 工作流按每个原 STEP 路径列出实际生成的报告，不再指向不存在的固定热力图文件名。错误项只列实际生成的文件。
 - `init --no-workflow` 的提示只说明本地配置，不再要求提交未生成的工作流；两种模式都指出运行比较的目录。（[#20](https://github.com/jokerjokerx/stepdiff/pull/20)）
 - 初始化先检查请求的策略和工作流路径；同名目录、非目录父路径或断开的链接会在写模板之前返回错误。正常已有文件保持默认跳过。（[#21](https://github.com/jokerjokerx/stepdiff/pull/21)）
