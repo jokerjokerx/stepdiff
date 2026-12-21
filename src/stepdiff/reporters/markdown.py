@@ -10,6 +10,7 @@ MARKER = "<!-- stepdiff-report -->"
 
 _STATUS_ICON = {"pass": "✅ PASS", "fail": "❌ FAIL"}
 _FLAG_LABELS = (("changed", "几何"), ("moved", "位移"), ("renamed", "重命名"))
+_TOPOLOGY_COUNTERS = ("faces", "edges", "shells", "solids", "vertices")
 _METRIC_LABELS = {
     "volume": "体积",
     "surface_area": "表面积",
@@ -54,7 +55,33 @@ def _schema_short(schema: str) -> str:
 
 def _changes_text(part: dict) -> str:
     flags = [label for key, label in _FLAG_LABELS if part.get(key)]
-    return " + ".join(flags) if flags else "无"
+    if flags:
+        return " + ".join(flags)
+    return "门禁阻断（未确认变更）" if part.get("gate_reasons") else "无"
+
+
+def _shape_limit(topology: object) -> str:
+    if not isinstance(topology, dict) or type(topology.get("faces")) is not int or topology["faces"] != 0:
+        return ""
+    # A face-less wire/point item is not an empty object. Require all counters
+    # before making the stronger statement; don't assign a cause to missing data.
+    empty = all(type(topology.get(key)) is int and topology[key] == 0 for key in _TOPOLOGY_COUNTERS)
+    return "导入拓扑为空" if empty else "导入拓扑无面"
+
+
+def _surface_gap(part: dict) -> str:
+    surface = part.get("surface")
+    if not isinstance(surface, dict) or surface.get("computed") is not False or surface.get("identical") is not False:
+        return ""
+    topology = part.get("topology")
+    topology = topology if isinstance(topology, dict) else {}
+    base = _shape_limit(topology.get("base"))
+    head = _shape_limit(topology.get("head"))
+    if base and base == head:
+        detail = f"两侧{base}"
+    else:
+        detail = "；".join(hint for hint in (f"基线{base}" if base else "", f"当前{head}" if head else "") if hint)
+    return f"表面检查未完成（{detail or '无可用测值'}）"
 
 
 def _key_numbers(part: dict) -> str:
@@ -71,8 +98,11 @@ def _key_numbers(part: dict) -> str:
         metric = metrics.get(name, {})
         if metric.get("exceeded"):
             bits.append(f"{_METRIC_LABELS[name]}超差")
-    surface = part.get("surface", {})
-    if surface.get("exceeded"):
+    surface = part.get("surface") or {}
+    surface_gap = _surface_gap(part)
+    if surface_gap:
+        bits.append(surface_gap)
+    elif surface.get("computed") and surface.get("exceeded"):
         bits.append(
             f"Hausdorff {surface['hausdorff_mm']:.4f} mm > 容差 {surface['tolerance_mm']:.4f} mm"
         )
@@ -87,7 +117,7 @@ def _key_numbers(part: dict) -> str:
         )
     if part.get("renamed"):
         bits.append(f"重命名自 {_md(part.get('base_path', ''))}")
-    if part.get("changed") and not part.get("exceeded_metrics"):
+    if part.get("changed") and not part.get("exceeded_metrics") and not surface_gap:
         bits.append("在策略容差内")
     return "；".join(bits) if bits else "—"
 
@@ -176,6 +206,12 @@ def render_markdown(result: DiffResult) -> str:
     change_phrase = (
         "检测到模型变更" if summary.get("has_changes") else "未检测到几何 / BOM 变化"
     )
+    review_parts = [
+        part for part in report.get("parts", [])
+        if part.get("status") != "unchanged" or part.get("gate_reasons")
+    ]
+    if not summary.get("has_changes") and any(p.get("gate_reasons") and _surface_gap(p) for p in review_parts):
+        change_phrase = "未确认几何 / BOM 变化（有表面检查未完成）"
     lines.append(f"**结论**：{change_phrase} · {gate_phrase}")
     lines.append("")
 
@@ -230,13 +266,13 @@ def render_markdown(result: DiffResult) -> str:
             lines.append(f"- {_md(reason)}")
         lines.append("")
 
-    changed_rows = [p for p in report.get("parts", []) if p.get("status") != "unchanged"]
-    lines.append("### 变更零件")
+    gate_only_rows = any(p.get("status") == "unchanged" for p in review_parts)
+    lines.append("### 变更与阻断零件" if gate_only_rows else "### 变更零件")
     lines.append("")
-    if changed_rows:
+    if review_parts:
         lines.append("| 零件 | 路径 | 变化 | 匹配 | 超标指标 | 关键数值 |")
         lines.append("| --- | --- | --- | --- | --- | --- |")
-        for p in changed_rows:
+        for p in review_parts:
             metrics_exceeded = ", ".join(_md(m) for m in p.get("exceeded_metrics", [])) or "—"
             match = f"{_md(p.get('match_method', ''))} ({float(p.get('match_confidence', 0.0)):.2f})"
             part_label = _md(p.get("name", ""))
