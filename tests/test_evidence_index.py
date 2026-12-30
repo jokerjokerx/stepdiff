@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,7 +17,26 @@ from stepdiff.evidence_index import (
 
 
 def test_no_ocp_imported_by_evidence_index() -> None:
-    assert not any(name == "OCP" or name.startswith("OCP.") for name in sys.modules)
+    env = os.environ.copy()
+    src_dir = str(Path(__file__).resolve().parent.parent / "src")
+    env["PYTHONPATH"] = src_dir + (
+        os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+    )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys, stepdiff.evidence_index; "
+                "assert not any(n == 'OCP' or n.startswith('OCP.') for n in sys.modules)"
+            ),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_build_stepdiff_evidence_entry_real_sha256(tmp_path: Path) -> None:
