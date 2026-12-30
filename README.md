@@ -471,7 +471,8 @@ python benchmarks\bench_200_parts.py
 - [examples/demo/report.json](examples/demo/report.json)、[examples/demo/pr_comment.md](examples/demo/pr_comment.md)、[examples/demo/diff_3d.html](examples/demo/diff_3d.html)：当前演示产物（报告生成于 2026-12-17T12:04:28Z）。
 - [benchmarks/ingest_perf_report.md](benchmarks/ingest_perf_report.md)：Part 21 读取优化的阶段报告（历史）；[benchmarks/baseline_bench.txt](benchmarks/baseline_bench.txt)、[benchmarks/after_bench.txt](benchmarks/after_bench.txt) 为对应历史基准输出。
 - [ENGINEERING_SPEC.md](ENGINEERING_SPEC.md)：原始设计目标与架构草案（其中的 cKDTree 描述、质心/包围盒指标清单等已被实现取代）。
-- 许可证：[LICENSE](LICENSE)（MIT）。
+- 许可证：[LICENSE](LICENSE)（MIT），第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 跨工具独立证据索引适配：[docs/shared-evidence-index.md](docs/shared-evidence-index.md)（ADR-04）。
 
 ### 如果手上的文件不是 STEP
 
